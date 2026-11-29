@@ -1,4 +1,4 @@
-"""Calendar-only model and versioned SQLite storage.
+"""Calendar model and shared versioned SQLite storage foundation.
 
 The filename and directory are independent of the checkout and Qt app metadata.
 Every edit is an event-level transaction; unrelated saved entries are never replaced.
@@ -16,7 +16,7 @@ from uuid import uuid4
 from .state import Event, Occurrence, OccurrenceOverride
 from .calendar_policy import CATEGORIES, DAY_GROUPS, default_urgency, effective_urgency, occurrence_sort_key
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 def database_path():
@@ -125,6 +125,17 @@ MIGRATIONS = {
             migrated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
         )""",
     ),
+    4: (
+        """CREATE TABLE habit_daily_logs (
+            log_date TEXT PRIMARY KEY,
+            focused_minutes INTEGER NOT NULL DEFAULT 0 CHECK(focused_minutes >= 0),
+            break_minutes INTEGER NOT NULL DEFAULT 0 CHECK(break_minutes >= 0),
+            scripture_done INTEGER NOT NULL DEFAULT 0 CHECK(scripture_done IN (0,1)),
+            revision INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+            updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+        )""",
+    ),
 }
 
 
@@ -167,6 +178,8 @@ class CalendarStore:
         if version >= 3:
             expected["calendar_events"].add("urgency")
             expected["calendar_legacy_entries"] = {"source_id", "snapshot", "close_event_id", "migrated_at"}
+        if version >= 4:
+            expected["habit_daily_logs"] = {"log_date", "focused_minutes", "break_minutes", "scripture_done", "revision", "created_at", "updated_at"}
         if version:
             for table, columns in expected.items():
                 actual = {row["name"] for row in self.connection.execute(f"PRAGMA table_info({table})")}

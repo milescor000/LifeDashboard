@@ -1,3 +1,3 @@
-from .app import main
+from .habit_app import main
 
-main()
+raise SystemExit(main())

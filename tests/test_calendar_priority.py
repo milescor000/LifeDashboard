@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QStyleOptionViewItem
 
 from life_dashboard.calendar_app import CalendarWindow, EntryEditor, STYLE
 from life_dashboard.calendar_policy import CATEGORIES, DAY_GROUPS, EVENT_TYPE_ORDER
-from life_dashboard.calendar_store import CalendarData, CalendarEntry, CalendarStore, MIGRATIONS
+from life_dashboard.calendar_store import CalendarData, CalendarEntry, CalendarStore, MIGRATIONS, SCHEMA_VERSION
 from life_dashboard.calendar_ui import DayCell
 
 
@@ -67,7 +67,7 @@ class MigrationAndOrderTests(unittest.TestCase):
             self.assertEqual(store.connection.execute('SELECT count(*) FROM calendar_legacy_entries').fetchone()[0], 3)
         finally:
             store.close()
-        backups = list(self.path.parent.glob('calendar.before-v2-to-v3-*.sqlite3'))
+        backups = list(self.path.parent.glob(f'calendar.before-v2-to-v{SCHEMA_VERSION}-*.sqlite3'))
         self.assertEqual(len(backups), 1)
         with sqlite3.connect(backups[0]) as backup:
             self.assertEqual(backup.execute('PRAGMA user_version').fetchone()[0], 2)

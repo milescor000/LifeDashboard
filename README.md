@@ -2,6 +2,118 @@
 
 A Python-based laptop dashboard for keeping habits, calendar events, and important personal information easy to see and update.
 
+## Habit-tracking prototype on `feature/habit-tracking-prototype`
+
+This branch is based on `main` at `18c6fe4`, which contains the latest
+calendar prototype and its automatic Life grouping. The runnable prototype has
+**exactly three sections: Dashboard, Calendar, and Habits**. The earlier legacy
+UI files are retained but are not loaded by this prototype. No Quotes, Projects,
+Statistics, or other unfinished tabs are included in its navigation.
+
+### Run Dashboard / Calendar / Habits
+
+Close any older LifeDashboard instance before installing the update. Open the
+extracted folder containing `pyproject.toml` in VS Code. Windows PowerShell:
+
+```powershell
+py -m venv "$env:USERPROFILE\ld-venv"
+& "$env:USERPROFILE\ld-venv\Scripts\python.exe" -m pip install -e .
+& "$env:USERPROFILE\ld-venv\Scripts\python.exe" -m life_dashboard
+```
+
+macOS / Linux:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m life_dashboard
+```
+
+After installation, `life-dashboard` or `python -m life_dashboard.habit_app`
+opens the same three-section prototype. The existing standalone calendar
+still works with `python -m life_dashboard.calendar_app` or `life-calendar`.
+
+### Manually verify habits and restart behavior
+
+1. **Dashboard:** inspect today's study-progress, break-balance, scripture,
+   and upcoming-events cards. Click the first three cards to open today's
+   Habits; click the upcoming-events card/list to open Calendar. The scripture
+   checkbox on Dashboard also saves today's check-in directly.
+2. **Calendar:** confirm your existing entries reopen. Create a new entry for
+   today or one of the next six days and return to Dashboard; it appears in
+   upcoming events. Existing Week/Month views, colors, three School urgency
+   choices, automatic Life grouping, editing, dragging, and recurrence remain
+   available. A new database has no seeded entries.
+3. **Habits:** press `+50 min focus`. Focus and credited time become 50 minutes;
+   earned break credit and balance become 10 minutes. Unused earned credit
+   does not count toward the goal. Press `+10 min break`: credited time becomes
+   60 minutes, logged breaks become 10, and balance returns to zero. Eight logs
+   of each reach 480 credited minutes. Breaks logged before earning credit are
+   allowed, producing negative balances.
+4. Check Scripture Study after completing its 10-minute daily goal. This is a
+   done/not-done check-in, synchronized between Dashboard and Habits. There is
+   no study/break session timer and no automatic duration logging.
+5. Use **Log date** or click a **Saved dates** row to review earlier entries.
+   The date is clearly labeled; manual controls/check-in affect that selected
+   date only. Future dates are disabled. Historical dates may be backfilled.
+   Dashboard always shows today. A day with no logs has zero credit/balance;
+   previous credits or deficits never carry forward.
+6. Close the app completely, relaunch it, and confirm the calendar entry,
+   today's totals/check-in, and earlier dates remain available. The data path
+   is independent of the source folder, branch, or virtual environment.
+
+### Shared SQLite storage and schema version 4
+
+Calendar and habits use the same **LifeDashboard/calendar.sqlite3** file,
+outside the repository, at the stable location documented below:
+
+- Windows: `%LOCALAPPDATA%\LifeDashboard\calendar.sqlite3`.
+- macOS: `~/Library/Application Support/LifeDashboard/calendar.sqlite3`.
+- Linux: `$XDG_DATA_HOME/LifeDashboard/calendar.sqlite3`, defaulting to
+  `~/.local/share/LifeDashboard/calendar.sqlite3` for an unset/relative XDG path.
+
+Use **Data location** in the sidebar or `python -m life_dashboard --print-db-path`
+to see the exact path (the command does not open or create the database).
+
+Schema **version 4** adds only `habit_daily_logs`: a primary-key `log_date`
+(local ISO date), nonnegative `focused_minutes` and `break_minutes`, boolean
+`scripture_done`, `revision`, and UTC creation/update timestamps. Existing
+calendar tables, entry IDs, recurring exceptions, and upgrade snapshots are
+unchanged. Goal credit and break balances are derived from the raw daily values,
+not copied from another date. Habit increments are atomic SQL updates, so
+another app instance's focus/break logs are not silently overwritten.
+
+Upgrades of existing versioned databases make a SQLite-consistent backup beside
+the database **before** migrating. A version-3 upgrade creates a
+`calendar.before-v3-to-v4-<timestamp>-<suffix>.sqlite3` backup. Failure rolls back;
+backup failure aborts the upgrade. Newer or unrecognized schemas are refused
+instead of reset. There is no sample personal data, sync, or export feature.
+Do not commit the populated database or backups.
+
+After upgrading, use a schema-4-compatible build. Earlier branch builds that
+only understand schema 3 will refuse the upgraded file; they do not downgrade
+it. The calendar-only launcher on this branch supports schema 4 and preserves
+habit records when adding/editing/deleting calendar entries.
+
+The requirements, decisions, and roadmap documents remain unchanged by request.
+This README describes the prototype additions. The old in-memory UI has no
+persisted habits to import automatically.
+
+### Verification for this prototype
+
+```sh
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
+python -m compileall -q src/life_dashboard tests
+git diff --check
+```
+
+On Windows or a graphical desktop, omit the `QT_QPA_PLATFORM=offscreen` prefix
+and use your environment's Python. Checks use temporary databases, never the
+real user file. They cover version-3 migration/backup/rollback, unchanged
+calendar rows and exceptions, daily accounting and rollover, concurrent logs,
+clickable cards, historical review, UI window restart, and a fresh-process
+save/reopen of both calendar and habit records.
+
 ## Calendar-only prototype on `feature/calendar-prototype`
 
 This branch adds an independent **Calendar-only** PySide6 / Qt Widgets launcher
@@ -10,8 +122,9 @@ original multi-tab in-memory prototype and its files remain available below.
 The SQLite requirements and schema are documented in [requirements.md](docs/requirements.md),
 the design choices in [decisions.md](docs/decisions.md), and completed/future
 storage work in [roadmap.md](docs/roadmap.md). Those planning documents remain
-unchanged for this refinement. The current Calendar-only behavior and schema
-version 3 are described below; the older multi-tab app is unchanged.
+unchanged for this refinement. The calendar interaction and version-3 foundation
+are described below; this habit branch extends the shared schema to version 4
+as described above. The older in-memory UI files are unchanged.
 
 ### Run the Calendar prototype
 
@@ -34,7 +147,7 @@ python3 -m venv .venv
 
 `life-calendar` also works with the virtual environment activated. Python 3.10+
 and a graphical desktop are required. This is a different launcher from
-`python -m life_dashboard`, which still opens the original multi-tab prototype.
+`python -m life_dashboard`, which opens Dashboard / Calendar / Habits on this branch.
 
 ### Try the Calendar independently
 
@@ -135,8 +248,8 @@ and projects are unaffected. There is no device sync or user export feature.
   to the Life group; School entries default to Before midnight.
   The recovery snapshots are retained even if a converted event is later deleted;
   they are internal upgrade protection, not a user-visible event history.
-- Use this updated build after upgrading. Older builds that support only schema
-  1/2 will refuse the schema-3 file; they do not downgrade or reset it.
+- This branch supports schema 4; older builds that support only schema 1/2/3
+  refuse newer database files. They do not downgrade or reset them.
 - Migrations run in a transaction. Every upgrade of an already versioned
   database first makes a SQLite-consistent backup beside the database, named
   `calendar.before-v<old>-to-v<new>-<timestamp>-<suffix>.sqlite3`. Backup failure
@@ -224,7 +337,7 @@ the environment when using these full interpreter paths.
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -e .
-.venv/bin/python -m life_dashboard
+.venv/bin/python -c "from life_dashboard.app import main; main()"
 ```
 
 On Linux, Qt may require your distribution's XCB libraries (including
