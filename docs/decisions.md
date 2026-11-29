@@ -8,8 +8,7 @@ A concise record of confirmed implementation choices for LifeDashboard.
 | GUI framework | PySide6 with Qt Widgets |
 | Visual theme | Black background, white text, green accents, retro-computer / ASCII-inspired styling |
 | Calendar ownership | Dashboard is the primary calendar; start empty rather than migrate Goodnotes entries |
-| Calendar default | Week view; toggle to Month view; calendar week start day TBD |
-| Statistics week | Sunday through Saturday |
+| Calendar default | Week view, Sunday through Saturday; toggle to Month view |
 | Data scope | Local to each laptop; no automatic device sync |
 | New installation | Starts with an empty personal database |
 | Data portability | Manual full backup/restore and CSV export; importing a backup is an explicit action |
