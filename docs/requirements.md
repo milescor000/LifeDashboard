@@ -1,123 +1,146 @@
 # LifeDashboard Requirements
 
-This is the working product specification for the first version of LifeDashboard. It records decisions made during planning and can be extended later.
+Working specification for a standalone Python desktop dashboard. The current
+phase is a runnable PySide6 / Qt Widgets UI prototype with in-memory data only.
 
-## Purpose
+## Interface and navigation
 
-Build a Python-based personal dashboard for a laptop. It will be the user's primary calendar and a convenient place to track study time, scripture study, to-dos, and other goals added later.
+- Keep Dashboard, Calendar, Habits, To-dos, and Statistics in the sidebar.
+- Use a black background, white text, green accents, and a readable monospaced,
+  retro-computer style. Prefer clear labels, generous spacing, and few borders
+  over dense terminal decorations.
+- Show the live local date and a 12-hour clock with AM/PM.
+- Calendar and to-do state starts empty. Begin with Study Time and Scripture
+  Study as the only added habits. Reset all data on exit.
 
-## Application and visual direction
+## Dashboard
 
-- Run as a standalone desktop window.
-- Use Python with PySide6 and Qt Widgets.
-- Use a dark retro-computer, ASCII-inspired visual style.
-- Use a black background and white text, with green accents for study progress and active controls.
-- Use a monospaced, terminal-inspired appearance while keeping text easy to read.
-
-## Navigation
-
-Use a sidebar so the main page stays focused as new sections are added. Initial sections:
-
-- Dashboard
-- Calendar
-- Habits
-- To-dos
-- Statistics
-
-Dashboard cards should open their corresponding detailed sections. Additional sections can be added later without adding everything to the main page.
-
-## Main page
-
-- Show the current date and a live 12-hour clock with AM/PM.
-- Show upcoming events for the next seven days.
-- Show today's habit information: study progress, break balance, and scripture-study check-in.
-- Show the undated to-do list.
-- Keep the layout uncluttered; detailed information lives in the sidebar sections.
+- Place today's Study Time logger first: numeric focused time, progress toward
+  eight hours, focus/break buttons, and separate break balance.
+- Make the week calendar the main focus after the study logger. Reuse the
+  Calendar tab's Sunday–Saturday layout, event colors, completion controls,
+  editing, and drag/drop interactions.
+- Offer only Current week and Next week on the Dashboard. These refer to the
+  calendar weeks containing today and today plus seven days.
+- Show scheduled tasks in brown. Do not show an undated to-do list or other
+  habit logging here.
 
 ## Calendar
 
-The dashboard will be the user's main calendar. Start with an empty calendar rather than migrating entries from Goodnotes.
-
-### Calendar views and behavior
-
-- Open in Week view by default; allow toggling to Month view.
-- The calendar week start day is still to be chosen.
-- Show School and Life events together by default, with a filter for either group.
+- Open in Week view, with Month view available. Weeks run Sunday–Saturday.
+- Allow previous/next navigation and Today in the Calendar tab.
+- Show School and Life together by default, with filters for either group.
 - Date-only events are the default; allow an optional time.
-- Clicking a calendar date opens a new event entry with that date preselected.
-- Do not use separate desktop notifications for calendar events; the upcoming-events list and calendar views are sufficient.
+- Show each Week event as a separate colored label with a completion checkbox.
+  Multiple event colors must remain visible on the same date.
+- Show a separate colored marker for every event in Month view. Keep all
+  markers available by scrolling within crowded days.
+- Clicking a date (or a Month marker) opens that day's event list with an
+  Add Event control. Date selection in event entry defaults to that day.
+- Show completion checkboxes in the selected day's list as well as Week view.
+  Checking a regular event removes it from the active calendar. Checking a
+  recurring event removes only that occurrence. No completed-event history.
+- Clicking an event label opens editing controls. Drag an event label or Month
+  marker onto another date to move it. Also provide a date picker as an
+  accessible alternative for moves across weeks or months.
+- Moving a recurring occurrence leaves the series schedule unchanged. Moving
+  a multi-day event shifts its entire range by the same number of days,
+  preserving duration. A dragged endpoint of a test shifts both endpoints.
+- No separate desktop event notifications.
 
-### School event colors
+### School colors and dates
 
-| Display color | Event type | Date behavior |
+| Color | Type | Dates shown |
 |---|---|---|
 | Blue | Homework | Due date |
-| Red | Tests and projects | Tests span their open-to-close window; projects use their due date |
-| Orange | Work to do on a planned day | The date is a planned work day, not necessarily a due date |
-| Yellow | Organizational tasks | Calendar date |
+| Red | Tests | Opening and closing dates only; one entry if identical |
+| Red | Projects | Due date |
+| Orange | Planned work | Planned work day, not necessarily the due date |
+| Yellow | Organizational tasks | Selected date |
 
-- Tests have both an open date and a close date and appear across that date range.
-- Homework titles should support formats such as `HT - HW 293031`.
+Tests keep an open and close date but do not fill the intervening dates.
+Homework titles support free text such as `HT - HW 293031`.
 
-### Life event colors
+### Life colors and recurrence
 
-| Display color | Event type |
-|---|---|
-| White | One-time event (the Goodnotes key used black; show it as white on the dark interface) |
-| Green | Weekly recurring event |
-| Pink | Biweekly recurring event |
-| Purple | Monthly recurring event |
-| Gray | Multi-day event |
-| Brown | To-do assigned to a calendar day |
+| Color | Type | Behavior |
+|---|---|---|
+| White | One-time event | Selected date; white replaces Goodnotes black on this interface |
+| Green | Weekly event | Every seven days from the start date |
+| Pink | Biweekly event | Every fourteen days from the start date |
+| Purple | Monthly event | Same day number each month; skip months without that day |
+| Gray | Multi-day event | Every date in the inclusive start/end range |
+| Brown | Scheduled to-do | Planned task day |
 
-Use high-contrast labels so every event type remains readable on the black background.
+- Use a separate colored label/marker for each event, with legible text and
+  type available in its tooltip/editor.
+- Allow deletion of one recurring occurrence or the entire series (including
+  moved occurrences). Confirm entire-series deletion.
+- A title change applies to the whole recurring series, including moved dates.
+- A time change offers Only this occurrence or Entire series. A series-wide
+  time change replaces earlier per-occurrence time overrides; moved dates and
+  completed/deleted occurrences remain unchanged.
+- Type and its corresponding color are fixed defining properties of the
+  series. Change them by creating a new event/series, not editing an occurrence.
 
 ## To-dos
 
-- Keep unscheduled to-dos in an undated list on the Dashboard and To-dos section.
-- Allow an undated to-do to be assigned to a calendar day.
-- For a brown to-do, the assigned date means the planned day to do it; it does not imply a due date.
-- Show scheduled to-dos in brown on the calendar.
-- When a task is marked done, remove it from the active to-do list and calendar. Do not show a completed-task history.
+- Keep one simple list in the To-dos tab, showing scheduled and undated tasks.
+- Add tasks with free-text titles. Each task has a completion checkbox.
+- Choose a planned work date from the task; allow changing/removing that date.
+  The date is not an implied due date.
+- Scheduled tasks appear in brown on Calendar and Dashboard week views.
+  Dragging one to another date updates the same task's planned date.
+- Allow manual priority ordering with up/down controls. Tasks of the same
+  calendar time follow this priority order.
+- Completing a task from the list or calendar removes it everywhere.
+  Do not show a completed-task history.
 
 ## Habits
 
-Support both done/not-done habits and quantity-based habits. More habits can be added later.
+- Show only habits that have been added; start with Study Time and Scripture
+  Study. Show a count such as `2 of 20 habits` and an Add Habit control.
+- Enforce a maximum of 20 total habits, including both defaults. Reject empty
+  or duplicate names and disable Add Habit at the limit.
+- Study Time logging stays on Dashboard. Its Habits entry shows today's total
+  and links back to the Dashboard logger.
+- Other habits are logged on Habits. Support daily done/not-done habits and
+  daily quantity totals with a positive goal and an optional unit.
+- New habit names, goals, and daily logs are in-memory only. Added habits are
+  scheduled daily from their addition date; management of arbitrary schedules
+  and habit removal are deferred.
 
-### Study time and breaks
+### Study Time and breaks
 
-- The daily study goal is 8 hours of focused study time; breaks do not count toward it.
-- Use manual log buttons because study sessions are timed on the user's watch; do not require a built-in timer.
-- Each focus-period button press adds 50 minutes of focused study time and earns 10 minutes of break credit.
-- Each break button press logs 10 minutes of break time; press it multiple times for longer breaks.
-- Breaks may be logged before or after the focus periods that earn them. The break balance may therefore be negative during the day.
-- Reset the break balance each day; do not carry credits or deficits into the next day.
-- On the Dashboard, show focused study time as a numeric total and a progress bar toward the 8-hour goal. Show break balance separately.
-- Calculate the monthly study average across all calendar days, counting no-study days as zero.
+- Daily goal: eight hours of focused study, excluding breaks.
+- Manual +50 minute focus button: add 50 focused minutes and earn 10 minutes
+  of break credit. No built-in session timer; timing happens on the watch.
+- Manual +10 minute break button: record 10 break minutes; repeat for longer
+  breaks. Breaks may be logged before earning credit, so balance may be negative.
+- Reset daily break credit/balance and today's counters at local midnight.
+  Keep prior daily logs only while this app session remains open.
+- Monthly study averages use all calendar days, including unlogged days as zero.
 
-### Scripture study
+### Scripture Study
 
-- Daily goal: 10 minutes.
-- Track as done or not done.
+Daily 10-minute goal, tracked as done/not done on Habits.
 
 ## Statistics
 
-Provide a Statistics section with **Week**, **Month**, and **Year** ranges.
+- Offer Week, Month, and Year; weeks mean Sunday–Saturday.
+- Show a daily focused-hours graph, an eight-hour goal line, and an
+  average-hours summary. Show completion measures for each added habit and
+  average quantities for quantity habits.
+- Use each habit's scheduled days as the completion denominator; missed days
+  count as incomplete. Both defaults are daily. For this prototype, selected
+  periods include future days as zero; added habits count only days on or
+  after addition. State this in the interface.
 
-- Week means Sunday through Saturday.
-- For study time, show a graph of daily focused hours with an 8-hour goal line and an average-hours summary.
-- For each tracked goal, show relevant measures such as completion percentage or average quantity.
-- Calculate completion percentage using the days the habit was scheduled; missed scheduled days count as incomplete.
+## Data scope and later work
 
-## Personal data and portability
-
-- Store personal calendar, to-do, and habit data locally on the laptop; do not sync automatically across devices.
-- Keep application files separate from the populated personal database.
-- Installing the app on another laptop should create a fresh, empty database. Data moves only if the user deliberately imports a backup.
-- Provide a manual full backup/restore option and spreadsheet-friendly CSV exports.
-- Keep populated databases, backups, and personal exports out of the GitHub repository. Version application code, database schema, and safe sample data instead.
-
-## Later implementation details
-
-- Choose exact color values and available monospaced fonts while implementing the theme.
-- Decide the backup-file format and the CSV export layout.
+- No database, persistent storage, sync, backup, or export in this prototype.
+- Do not seed the calendar or to-do list with sample or personal data.
+- Keep private records, populated databases, and secrets out of Git.
+- Future full app: personal data local to each laptop, no automatic device
+  sync, a fresh empty database on installation, and deliberate manual full
+  backup/restore plus CSV export. These remain deferred product decisions.

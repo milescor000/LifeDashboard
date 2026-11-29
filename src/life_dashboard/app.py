@@ -1,45 +1,44 @@
-"""Qt Widgets interface for the in-memory LifeDashboard prototype."""
-import calendar
+"""Readable, session-only PySide6 desktop prototype."""
 import sys
 from datetime import date, datetime, timedelta
 
-from PySide6.QtCore import QDate, QLocale, Qt, QTime, QTimer
+from PySide6.QtCore import QDate, Qt, QTime, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
-    QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
-    QProgressBar, QPushButton, QScrollArea, QStackedWidget, QTableWidget,
-    QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget,
+    QDoubleSpinBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
+    QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea,
+    QStackedWidget, QTimeEdit, QVBoxLayout, QWidget,
 )
 
+from .calendar_ui import CalendarBoard, EventRow
 from .state import DailyLog, EVENT_TYPES, Event, Session, days_between, period
 
 STYLE = """
-QWidget { background: #080b09; color: #f0f5f1; font-family: monospace; font-size: 13px; }
-QMainWindow { background: #080b09; }
-QLabel#brand { color: #78f5a2; font-size: 22px; font-weight: bold; }
-QLabel#clock { color: #78f5a2; font-size: 27px; font-weight: bold; }
-QLabel#muted { color: #9aafa0; }
-QGroupBox { border: 1px solid #304a38; margin-top: 14px; padding: 18px 12px 12px; font-weight: bold; }
-QGroupBox::title { subcontrol-origin: margin; left: 12px; color: #78f5a2; }
-QPushButton { border: 1px solid #3c6349; background: #101d15; padding: 9px 12px; text-align: left; }
-QPushButton:hover { background: #203e2a; border-color: #78f5a2; }
-QPushButton:checked { background: #78f5a2; color: #061109; font-weight: bold; }
-QPushButton:disabled { color: #718278; border-color: #26352b; }
-QPushButton:focus, QLineEdit:focus, QComboBox:focus { border: 2px solid #78f5a2; }
-QLineEdit, QComboBox, QDateEdit, QTimeEdit { border: 1px solid #3c6349; padding: 7px; background: #101710; }
-QListWidget, QTableWidget { background: #0b120e; border: 1px solid #304a38; alternate-background-color: #101c14; }
-QListWidget::item { padding: 9px; border-bottom: 1px solid #203026; }
-QListWidget::item:selected, QTableWidget::item:selected { background: #25452f; color: white; }
-QHeaderView::section { background: #15251b; color: #b6d7bf; border: 1px solid #304a38; padding: 8px; }
-QProgressBar { border: 1px solid #3c6349; min-height: 24px; text-align: center; background: #111e16; }
-QProgressBar::chunk { background: #2c9853; }
-QCheckBox { padding: 8px 0; }
-QCheckBox::indicator { width: 18px; height: 18px; border: 1px solid #78f5a2; background: #101710; }
-QCheckBox::indicator:checked { background: #78f5a2; image: none; }
+QWidget { background: #090b0a; color: #f5f5f5; font-family: monospace; font-size: 14px; }
+QLabel#brand { color: #7eefa5; font-size: 20px; font-weight: bold; }
+QLabel#clock { font-size: 24px; }
+QLabel#muted { color: #a7b6ac; }
+QLabel#heading { font-size: 23px; font-weight: bold; }
+QGroupBox { border: 1px solid #2c3830; border-radius: 5px; margin-top: 12px; padding: 14px; }
+QGroupBox::title { subcontrol-origin: margin; left: 14px; color: #7eefa5; }
+QFrame#dayCell, QFrame#taskRow { border: 1px solid #29372e; border-radius: 4px; }
+QFrame#todayCell { border: 1px solid #7eefa5; border-radius: 4px; }
+QPushButton { background: #17251c; border: 1px solid #395541; border-radius: 4px; padding: 8px 10px; }
+QPushButton:hover { background: #263f2e; }
+QPushButton:checked { background: #7eefa5; color: #071109; font-weight: bold; }
+QPushButton:disabled { color: #738279; border-color: #28312b; }
+QPushButton[quiet="true"] { border: none; padding: 5px; text-align: left; }
+QPushButton:focus, QLineEdit:focus, QComboBox:focus { border: 2px solid #7eefa5; }
+QLineEdit, QComboBox, QDateEdit, QTimeEdit, QDoubleSpinBox { background: #131a16; border: 1px solid #395541; border-radius: 4px; padding: 7px; }
+QProgressBar { background: #17251c; border: none; border-radius: 3px; min-height: 22px; text-align: center; }
+QProgressBar::chunk { background: #287d43; border-radius: 3px; }
+QCheckBox { spacing: 8px; }
+QCheckBox::indicator { width: 19px; height: 19px; border: 1px solid #a7b6ac; border-radius: 3px; background: #131a16; }
+QCheckBox::indicator:hover { border-color: #7eefa5; }
+QCheckBox::indicator:checked { background: #7eefa5; border-color: #7eefa5; image: none; }
 QScrollArea { border: none; }
-QToolTip { background: #203e2a; color: white; border: 1px solid #78f5a2; }
+QToolTip { background: #20392a; color: white; border: 1px solid #7eefa5; padding: 5px; }
 """
 
 
@@ -60,16 +59,35 @@ def button(text, action):
 def date_edit(day):
     widget = QDateEdit(QDate(day.year, day.month, day.day))
     widget.setCalendarPopup(True)
+    widget.calendarWidget().setFirstDayOfWeek(Qt.DayOfWeek.Sunday)
     widget.setDisplayFormat("MMM d, yyyy")
     return widget
+
+
+def clear_layout(layout):
+    while layout.count():
+        item = layout.takeAt(0)
+        if item.widget():
+            item.widget().hide()
+            item.widget().deleteLater()
+        elif item.layout():
+            clear_layout(item.layout())
+
+
+def dialog_controls(dialog, form):
+    controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+    controls.accepted.connect(dialog.accept)
+    controls.rejected.connect(dialog.reject)
+    form.addRow(controls)
 
 
 class EventDialog(QDialog):
     def __init__(self, day, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("[ NEW EVENT ]")
+        self.setWindowTitle("Add Event")
         self.setMinimumWidth(460)
         form = QFormLayout(self)
+        self.form = form
         self.title = QLineEdit()
         self.title.setPlaceholderText("Event title")
         self.kind = QComboBox()
@@ -89,7 +107,8 @@ class EventDialog(QDialog):
         form.addRow("Date / opens", self.start)
         form.addRow("Through / closes", self.end)
         form.addRow(self.timed, self.time)
-        form.addRow(label("Tests and multi-day events span both dates. Recurring events repeat from the start date; monthly dates absent from a month are skipped.", True))
+        self.date_hint = label("", True)
+        form.addRow(self.date_hint)
         self.error = label("")
         form.addRow(self.error)
         self.kind.currentIndexChanged.connect(self.update_dates)
@@ -101,10 +120,22 @@ class EventDialog(QDialog):
         form.addRow(controls)
 
     def update_dates(self):
-        multi = self.kind.currentData() in ("Test", "Multi-day")
+        kind = self.kind.currentData()
+        multi = kind in ("Test", "Multi-day")
         self.end.setEnabled(multi)
+        self.form.setRowVisible(self.end, multi)
         if not multi or self.end.date() < self.start.date():
             self.end.setDate(self.start.date())
+        if kind == "Test":
+            hint = "Shown on opening and closing dates only."
+        elif kind == "Multi-day":
+            hint = "Shown in gray on every date in this range."
+        elif EVENT_TYPES[kind][3]:
+            hint = "Repeats from the start date. Monthly events skip months without that day."
+        else:
+            hint = ""
+        self.date_hint.setText(hint)
+        self.form.setRowVisible(self.date_hint, bool(hint))
 
     def validate(self):
         if not self.title.text().strip():
@@ -153,53 +184,79 @@ class StudyChart(QWidget):
         painter.drawText(rect.left(), self.height() - 10, "Daily focused hours • chronological order")
 
 
+class DayDialog(QDialog):
+    def __init__(self, host, day):
+        super().__init__(host)
+        self.host, self.day = host, day
+        self.setWindowTitle(day.strftime("%A, %B %d"))
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.resize(520, 480)
+        layout = QVBoxLayout(self)
+        layout.addWidget(label(day.strftime("%A, %B %d, %Y")))
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        body = QWidget()
+        self.rows = QVBoxLayout(body)
+        scroll.setWidget(body)
+        layout.addWidget(scroll, 1)
+        layout.addWidget(button("+ Add Event", lambda: host.add_event(day)))
+        layout.addWidget(button("Close", self.close))
+        self.render()
+
+    def render(self):
+        clear_layout(self.rows)
+        occurrences = self.host.session.occurrences_on(self.day)
+        for occurrence in occurrences:
+            self.rows.addWidget(EventRow(self.host, occurrence))
+        if not occurrences:
+            self.rows.addWidget(label("No active events for this date.", True))
+        self.rows.addStretch()
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.session = Session()
         self.today = date.today()
         self.anchor = self.today
-        # Calendar start remains a product decision; use the user's system locale for now.
-        self.first_weekday = QLocale().firstDayOfWeek().value - 1
-        self.setWindowTitle("LifeDashboard // prototype")
-        self.resize(1250, 850)
-        self.setMinimumSize(1000, 680)
+        self.day_dialogs = []
+        self.refresh_pending = False
+        self.setWindowTitle("LifeDashboard • prototype")
+        self.resize(1400, 900)
+        self.setMinimumSize(1100, 720)
         root = QWidget()
         self.setCentralWidget(root)
         outer = QHBoxLayout(root)
-        outer.setContentsMargins(18, 18, 18, 18)
-        outer.setSpacing(22)
-        side = QVBoxLayout()
-        side.addWidget(label("[ LIFE\n  DASHBOARD ]"))
-        side.addWidget(label("PERSONAL TERMINAL / 01", True))
+        outer.setContentsMargins(20, 20, 20, 20)
+        outer.setSpacing(24)
+        side_widget = QWidget()
+        side_widget.setFixedWidth(165)
+        side = QVBoxLayout(side_widget)
+        side.setContentsMargins(0, 0, 0, 0)
+        brand = label("LIFE\nDASHBOARD")
+        brand.setObjectName("brand")
+        side.addWidget(brand)
+        side.addSpacing(24)
         self.pages = QStackedWidget()
         self.nav = []
         for i, name in enumerate(("Dashboard", "Calendar", "Habits", "To-dos", "Statistics")):
-            nav = button(f"{i + 1:02} / {name}", lambda checked=False, n=i: self.navigate(n))
+            nav = button(name, lambda checked=False, n=i: self.navigate(n))
             nav.setCheckable(True)
             side.addWidget(nav)
             self.nav.append(nav)
         side.addStretch()
-        side.addWidget(label("SESSION ONLY\nChanges reset on exit.", True))
-        outer.addLayout(side, 1)
+        side.addWidget(label("PROTOTYPE\nResets on exit", True))
+        outer.addWidget(side_widget)
         content = QVBoxLayout()
         header = QHBoxLayout()
-        brand = label("LIFE / DASHBOARD")
-        brand.setObjectName("brand")
-        header.addWidget(brand)
-        header.addStretch()
-        clock_box = QVBoxLayout()
+        self.date_label = label("")
+        header.addWidget(self.date_label, 1)
         self.clock = QLabel()
         self.clock.setObjectName("clock")
-        self.date_label = QLabel()
-        clock_box.addWidget(self.clock)
-        clock_box.addWidget(self.date_label)
-        header.addLayout(clock_box)
+        header.addWidget(self.clock)
         content.addLayout(header)
-        content.addWidget(self.pages)
-        outer.addLayout(content, 5)
-        self.habit_views = []
-        self.todo_views = []
+        content.addWidget(self.pages, 1)
+        outer.addLayout(content, 1)
         self.build_dashboard()
         self.build_calendar()
         self.build_habits()
@@ -212,14 +269,16 @@ class MainWindow(QMainWindow):
         self.timer.start(1000)
         self.tick()
 
-    def page(self, heading, description):
+    def page(self, title, description):
         body = QWidget()
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 12, 0, 12)
-        title = label(heading)
-        title.setStyleSheet("font-size: 21px; font-weight: bold;")
-        layout.addWidget(title)
-        layout.addWidget(label(description, True))
+        layout.setContentsMargins(0, 18, 0, 8)
+        layout.setSpacing(14)
+        heading = label(title)
+        heading.setObjectName("heading")
+        layout.addWidget(heading)
+        if description:
+            layout.addWidget(label(description, True))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(body)
@@ -232,165 +291,66 @@ class MainWindow(QMainWindow):
             nav.setChecked(i == index)
 
     def build_dashboard(self):
-        layout = self.page("[ TODAY AT A GLANCE ]", "Your next seven days, daily habits, and things to do.")
-        upcoming = QGroupBox("01 / UPCOMING • NEXT 7 DAYS")
-        box = QVBoxLayout(upcoming)
-        self.upcoming = QListWidget()
-        self.upcoming.setFixedHeight(95)
-        box.addWidget(self.upcoming)
-        box.addWidget(button("Open calendar →", lambda: self.navigate(1)))
-        layout.addWidget(upcoming)
-        layout.addWidget(self.habits_card())
-        layout.addWidget(self.todos_card(undated=True))
-        links = QHBoxLayout()
-        links.addWidget(button("Open habits →", lambda: self.navigate(2)))
-        links.addWidget(button("Open all to-dos →", lambda: self.navigate(3)))
-        layout.addLayout(links)
-
-    def habits_card(self):
-        card = QGroupBox("02 / DAILY HABITS")
-        layout = QVBoxLayout(card)
-        total = label("")
-        progress = QProgressBar()
-        progress.setRange(0, 480)
-        balance = label("")
-        layout.addWidget(total)
-        layout.addWidget(progress)
-        layout.addWidget(balance)
-        actions = QHBoxLayout()
-        actions.addWidget(button("+50 min focus / earn 10 min break", self.log_focus))
-        actions.addWidget(button("Log 10 min break", self.log_break))
-        layout.addLayout(actions)
-        scripture = QCheckBox("Scripture study / 10-minute goal completed")
-        scripture.toggled.connect(self.log_scripture)
-        layout.addWidget(scripture)
-        self.habit_views.append((total, progress, balance, scripture))
-        return card
-
-    def build_habits(self):
-        layout = self.page("[ HABITS ]", "Manual logs for today. Break credit resets each day; negative balances are allowed.")
-        layout.addWidget(self.habits_card())
-        layout.addWidget(label("Focus goal: 8 hours. Breaks do not count toward focused study.\nUse the buttons once for each completed period; there is no built-in timer.", True))
-        layout.addStretch()
+        layout = self.page("Dashboard", "")
+        study = QGroupBox("Study Time • today")
+        box = QVBoxLayout(study)
+        self.study_total = label("")
+        self.study_progress = QProgressBar()
+        self.study_progress.setRange(0, 480)
+        box.addWidget(self.study_total)
+        box.addWidget(self.study_progress)
+        row = QHBoxLayout()
+        row.addWidget(button("+50 min focus", self.log_focus))
+        row.addWidget(button("+10 min break", self.log_break))
+        self.break_balance = label("")
+        row.addWidget(self.break_balance, 1)
+        box.addLayout(row)
+        layout.addWidget(study)
+        controls = QHBoxLayout()
+        self.dashboard_heading = label("")
+        controls.addWidget(self.dashboard_heading, 1)
+        self.dashboard_week = QComboBox()
+        self.dashboard_week.addItems(["Current week", "Next week"])
+        self.dashboard_week.currentIndexChanged.connect(self.render_dashboard)
+        controls.addWidget(self.dashboard_week)
+        layout.addLayout(controls)
+        self.dashboard_board = CalendarBoard(self)
+        layout.addWidget(self.dashboard_board, 1)
+        layout.addWidget(label("Click a date to add events. Click an event to edit; drag it to another day to move.", True))
 
     def log_focus(self):
         self.session.focus(date.today())
-        self.refresh()
+        self.request_refresh()
 
     def log_break(self):
         self.session.take_break(date.today())
-        self.refresh()
+        self.request_refresh()
 
-    def log_scripture(self, checked):
-        self.session.log(date.today()).scripture = checked
-        self.refresh()
-
-    def todos_card(self, undated=False):
-        card = QGroupBox("03 / UNDATED TO-DOS" if undated else "ACTIVE TO-DOS")
-        layout = QVBoxLayout(card)
-        row = QHBoxLayout()
-        entry = QLineEdit()
-        entry.setPlaceholderText("Add something to do…")
-        entry.setAccessibleName("New to-do title")
-        row.addWidget(entry)
-        add = lambda: self.add_todo(entry)
-        row.addWidget(button("+ Add", add))
-        entry.returnPressed.connect(add)
-        layout.addLayout(row)
-        items = QListWidget()
-        items.setMinimumHeight(130)
-        if undated:
-            items.setFixedHeight(85)
-        layout.addWidget(items)
-        actions = QHBoxLayout()
-        complete = button("Mark done", lambda: self.complete_todo(items))
-        schedule = button("Assign a day…", lambda: self.schedule_todo(items))
-        unschedule = button("Remove date", lambda: self.unschedule_todo(items))
-        for action in (complete, schedule, unschedule):
-            actions.addWidget(action)
-        layout.addLayout(actions)
-        items.itemSelectionChanged.connect(lambda: self.todo_selection(items, complete, schedule, unschedule))
-        self.todo_views.append((items, undated, complete, schedule, unschedule))
-        return card
-
-    def build_todos(self):
-        layout = self.page("[ TO-DOS ]", "Assign a planned work day to put a task on the calendar in brown. Completed tasks disappear.")
-        layout.addWidget(self.todos_card())
-        layout.addStretch()
-
-    def selected_todo(self, items):
-        item = items.currentItem()
-        ident = item.data(Qt.ItemDataRole.UserRole) if item else None
-        return next((t for t in self.session.todos if t.id == ident), None)
-
-    def todo_selection(self, items, complete, schedule, unschedule):
-        todo = self.selected_todo(items)
-        complete.setEnabled(todo is not None)
-        schedule.setEnabled(todo is not None)
-        unschedule.setEnabled(todo is not None and todo.scheduled is not None)
-
-    def add_todo(self, entry):
-        self.session.add_todo(entry.text())
-        entry.clear()
-        self.refresh()
-
-    def complete_todo(self, items):
-        todo = self.selected_todo(items)
-        if todo:
-            self.session.complete(todo)
-            self.refresh()
-
-    def unschedule_todo(self, items):
-        todo = self.selected_todo(items)
-        if todo:
-            self.session.schedule(todo, None)
-            self.refresh()
-
-    def schedule_todo(self, items):
-        todo = self.selected_todo(items)
-        if not todo:
-            return
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Assign planned work day")
-        form = QFormLayout(dialog)
-        day = date_edit(todo.scheduled or date.today())
-        form.addRow(todo.title, day)
-        controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        controls.accepted.connect(dialog.accept)
-        controls.rejected.connect(dialog.reject)
-        form.addRow(controls)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.session.schedule(todo, day.date().toPython())
-            self.refresh()
+    def render_dashboard(self):
+        anchor = date.today() + timedelta(days=7 * self.dashboard_week.currentIndex())
+        start, end = self.dashboard_board.render(anchor)
+        self.dashboard_heading.setText(f"{start:%b %d} – {end:%b %d, %Y}")
 
     def build_calendar(self):
-        layout = self.page("[ CALENDAR ]", "Click any date to add an event. Calendar week start follows your system locale for this prototype (final choice TBD).")
+        layout = self.page("Calendar", "Sunday–Saturday • click an event to edit, or drag it to another date.")
         controls = QHBoxLayout()
-        controls.addWidget(button("< Previous", lambda: self.move_calendar(-1)))
+        controls.addWidget(button("‹ Previous", lambda: self.move_calendar(-1)))
         controls.addWidget(button("Today", self.calendar_today))
-        controls.addWidget(button("Next >", lambda: self.move_calendar(1)))
+        controls.addWidget(button("Next ›", lambda: self.move_calendar(1)))
+        controls.addStretch()
         self.view_mode = QComboBox()
         self.view_mode.addItems(["Week", "Month"])
-        self.view_mode.currentTextChanged.connect(self.render_calendar)
         controls.addWidget(self.view_mode)
         self.event_filter = QComboBox()
         self.event_filter.addItems(["All", "School", "Life"])
-        self.event_filter.currentTextChanged.connect(self.render_calendar)
         controls.addWidget(self.event_filter)
         layout.addLayout(controls)
         self.calendar_heading = label("")
         layout.addWidget(self.calendar_heading)
-        self.calendar_table = QTableWidget(1, 7)
-        self.calendar_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.calendar_table.setWordWrap(True)
-        self.calendar_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.calendar_table.verticalHeader().hide()
-        self.calendar_table.cellClicked.connect(self.calendar_clicked)
-        self.calendar_table.setMinimumHeight(310)
-        layout.addWidget(self.calendar_table)
-        layout.addWidget(label("COLOR KEY / " + " • ".join(f"{key}: {color}" for key, color in
-            (("School", "blue / red / orange / yellow"), ("Life", "white / green / pink / purple / gray"), ("To-do", "brown"))), True))
-        layout.addWidget(label("Event types are labeled in each date cell. Hover over a cell for full details.", True))
+        self.calendar_board = CalendarBoard(self)
+        layout.addWidget(self.calendar_board, 1)
+        self.view_mode.currentTextChanged.connect(self.render_calendar)
+        self.event_filter.currentTextChanged.connect(self.render_calendar)
 
     def calendar_today(self):
         self.anchor = date.today()
@@ -400,129 +360,325 @@ class MainWindow(QMainWindow):
         if self.view_mode.currentText() == "Week":
             self.anchor += timedelta(days=7 * delta)
         else:
-            month = self.anchor.year * 12 + self.anchor.month - 1 + delta
-            year, month = divmod(month, 12)
+            index = self.anchor.year * 12 + self.anchor.month - 1 + delta
+            year, month = divmod(index, 12)
+            if not 1 <= year <= 9999:
+                return
             self.anchor = date(year, month + 1, 1)
         self.render_calendar()
 
-    def calendar_clicked(self, row, column):
-        item = self.calendar_table.item(row, column)
-        if item:
-            self.add_event(item.data(Qt.ItemDataRole.UserRole))
+    def render_calendar(self):
+        month = self.view_mode.currentText() == "Month"
+        start, end = self.calendar_board.render(self.anchor, month, self.event_filter.currentText())
+        self.calendar_heading.setText(f"{self.anchor:%B %Y}" if month else f"{start:%b %d} – {end:%b %d, %Y}")
+
+    def open_day(self, day):
+        for dialog in self.day_dialogs:
+            if dialog.day == day:
+                dialog.raise_()
+                dialog.activateWindow()
+                return
+        dialog = DayDialog(self, day)
+        self.day_dialogs.append(dialog)
+        dialog.finished.connect(lambda: self.day_dialogs.remove(dialog))
+        dialog.show()
 
     def add_event(self, day):
         dialog = EventDialog(day, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.session.events.append(dialog.to_event())
-            self.refresh()
+            self.request_refresh()
 
-    def render_calendar(self):
-        week = self.view_mode.currentText() == "Week"
-        first = self.anchor if week else self.anchor.replace(day=1)
-        start = first - timedelta(days=(first.weekday() - self.first_weekday) % 7)
-        rows = 1 if week else ((self.anchor.replace(day=calendar.monthrange(self.anchor.year, self.anchor.month)[1]) - start).days // 7 + 1)
-        self.calendar_table.setRowCount(rows)
-        self.calendar_table.setHorizontalHeaderLabels([calendar.day_abbr[(self.first_weekday + i) % 7] for i in range(7)])
-        end = start + timedelta(days=rows * 7 - 1)
-        self.calendar_heading.setText(f"{start:%b %d, %Y} — {end:%b %d, %Y}" if week else f"{self.anchor:%B %Y}")
-        for i, day in enumerate(days_between(start, end)):
-            events = self.session.events_on(day, self.event_filter.currentText())
-            lines = [f"{'[TODAY] ' if day == date.today() else ''}{day:%d %b}"]
-            lines += [f"{e.time or 'All day'} / {e.title} [{e.kind}]" for e in events]
-            if not events:
-                lines.append("+ Add event")
-            item = QTableWidgetItem("\n\n".join(lines))
-            item.setData(Qt.ItemDataRole.UserRole, day)
-            item.setTextAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-            item.setToolTip("\n".join(lines))
-            if events:
-                item.setForeground(QColor(EVENT_TYPES[events[0].kind][2]))
-            elif not week and day.month != self.anchor.month:
-                item.setForeground(QColor("#9aafa0"))
-            if day == date.today():
-                item.setBackground(QColor("#153421"))
-            self.calendar_table.setItem(i // 7, i % 7, item)
-        for row in range(rows):
-            self.calendar_table.setRowHeight(row, 260 if week else 110)
+    def complete_event(self, occurrence):
+        self.session.complete_occurrence(occurrence)
+        self.request_refresh()
+
+    def move_event(self, occurrence, target):
+        self.session.move_occurrence(occurrence, target)
+        self.request_refresh()
+
+    def edit_event(self, occurrence):
+        event = occurrence.event
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Edit event")
+        dialog.setMinimumWidth(440)
+        form = QFormLayout(dialog)
+        title = QLineEdit(event.title)
+        form.addRow("Title", title)
+        form.addRow("Type", label(event.kind))
+        form.addRow("Date", label(occurrence.day.strftime("%b %d, %Y")))
+        timed = QCheckBox("Include time")
+        timed.setChecked(bool(occurrence.time))
+        time = QTimeEdit(QTime.fromString(occurrence.time, "HH:mm") if occurrence.time else QTime(9, 0))
+        time.setDisplayFormat("h:mm AP")
+        time.setEnabled(timed.isChecked())
+        timed.toggled.connect(time.setEnabled)
+        form.addRow(timed, time)
+        scope = QComboBox()
+        scope.addItems(["Only this occurrence", "Entire series"])
+        if event.recurring:
+            form.addRow(label("Title changes apply to the entire series. Type and color stay fixed.", True))
+            form.addRow("Time change applies to", scope)
+        form.addRow(button("Move to another date…", lambda: self.move_from_dialog(dialog, occurrence)))
+        if event.recurring:
+            form.addRow(button("Delete this occurrence", lambda: self.delete_from_dialog(dialog, occurrence, False)))
+            form.addRow(button("Delete entire series…", lambda: self.delete_from_dialog(dialog, occurrence, True)))
+        else:
+            form.addRow(button("Delete event", lambda: self.delete_from_dialog(dialog, occurrence, False)))
+        error = label("")
+        form.addRow(error)
+        controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        def save():
+            if not title.text().strip():
+                error.setText("Enter a title.")
+                return
+            value = time.time().toString("HH:mm") if timed.isChecked() else ""
+            self.session.edit_occurrence(occurrence, title.text(), value, scope.currentIndex() == 1)
+            dialog.accept()
+            self.request_refresh()
+        controls.accepted.connect(save)
+        controls.rejected.connect(dialog.reject)
+        form.addRow(controls)
+        dialog.exec()
+
+    def delete_from_dialog(self, dialog, occurrence, whole_series):
+        if whole_series:
+            answer = QMessageBox.question(dialog, "Delete series", "Delete every occurrence of this series, including moved occurrences?")
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.session.delete_occurrence(occurrence, whole_series)
+        dialog.reject()
+        self.request_refresh()
+
+    def move_from_dialog(self, editor, occurrence):
+        target = self.choose_date(occurrence.day, "Move event")
+        if target is not None:
+            self.move_event(occurrence, target)
+            editor.reject()
+
+    def choose_date(self, initial, title):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(title)
+        form = QFormLayout(dialog)
+        picker = date_edit(initial)
+        form.addRow("Date", picker)
+        dialog_controls(dialog, form)
+        return picker.date().toPython() if dialog.exec() == QDialog.DialogCode.Accepted else None
+
+    def build_todos(self):
+        layout = self.page("To-dos", "Schedule a planned work day. Use ↑ and ↓ to set priority; check a task to finish it.")
+        row = QHBoxLayout()
+        self.todo_entry = QLineEdit()
+        self.todo_entry.setPlaceholderText("New task")
+        self.todo_entry.setAccessibleName("New task title")
+        self.todo_entry.returnPressed.connect(self.add_todo)
+        row.addWidget(self.todo_entry)
+        row.addWidget(button("+ Add task", self.add_todo))
+        layout.addLayout(row)
+        self.todo_rows = QVBoxLayout()
+        self.todo_rows.setSpacing(8)
+        layout.addLayout(self.todo_rows)
+        layout.addStretch()
+
+    def add_todo(self):
+        self.session.add_todo(self.todo_entry.text())
+        self.todo_entry.clear()
+        self.request_refresh()
+
+    def schedule_todo(self, todo):
+        target = self.choose_date(todo.scheduled or date.today(), "Schedule task")
+        if target is not None:
+            self.session.schedule(todo, target)
+            self.request_refresh()
+
+    def unschedule_todo(self, todo):
+        self.session.schedule(todo, None)
+        self.request_refresh()
+
+    def complete_todo(self, todo):
+        self.session.complete(todo)
+        self.request_refresh()
+
+    def reorder_todo(self, todo, delta):
+        current = self.session.todos.index(todo)
+        target = current + delta
+        if 0 <= target < len(self.session.todos):
+            self.session.todos[current], self.session.todos[target] = self.session.todos[target], todo
+            self.request_refresh()
+
+    def render_todos(self):
+        clear_layout(self.todo_rows)
+        if not self.session.todos:
+            self.todo_rows.addWidget(label("No active tasks. Add your first task above.", True))
+        for i, todo in enumerate(self.session.todos):
+            frame = QFrame()
+            frame.setObjectName("taskRow")
+            row = QHBoxLayout(frame)
+            check = QCheckBox()
+            check.setAccessibleName(f"Complete {todo.title}")
+            check.clicked.connect(lambda checked=False, t=todo: self.complete_todo(t))
+            row.addWidget(check)
+            row.addWidget(label(f"{i + 1}. {todo.title}"), 1)
+            row.addWidget(button(todo.scheduled.strftime("%b %d, %Y") if todo.scheduled else "Schedule…",
+                                 lambda checked=False, t=todo: self.schedule_todo(t)))
+            if todo.scheduled:
+                remove = button("×", lambda checked=False, t=todo: self.unschedule_todo(t))
+                remove.setToolTip("Remove planned date")
+                row.addWidget(remove)
+            up = button("↑", lambda checked=False, t=todo: self.reorder_todo(t, -1))
+            down = button("↓", lambda checked=False, t=todo: self.reorder_todo(t, 1))
+            up.setToolTip("Higher priority")
+            down.setToolTip("Lower priority")
+            up.setEnabled(i > 0)
+            down.setEnabled(i < len(self.session.todos) - 1)
+            row.addWidget(up)
+            row.addWidget(down)
+            self.todo_rows.addWidget(frame)
+
+    def build_habits(self):
+        layout = self.page("Habits", "Log today's habits here. Study Time logging stays on the Dashboard.")
+        toolbar = QHBoxLayout()
+        self.habit_count = label("")
+        toolbar.addWidget(self.habit_count, 1)
+        self.add_habit_button = button("+ Add Habit", self.add_habit)
+        toolbar.addWidget(self.add_habit_button)
+        layout.addLayout(toolbar)
+        self.habit_rows = QVBoxLayout()
+        self.habit_rows.setSpacing(12)
+        layout.addLayout(self.habit_rows)
+        layout.addStretch()
+
+    def add_habit(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Add Habit")
+        form = QFormLayout(dialog)
+        name = QLineEdit()
+        form.addRow("Name", name)
+        kind = QComboBox()
+        kind.addItems(["Done / not done", "Daily quantity"])
+        form.addRow("Tracking", kind)
+        goal = QDoubleSpinBox()
+        goal.setRange(.01, 1000000)
+        goal.setValue(1)
+        unit = QLineEdit()
+        unit.setPlaceholderText("e.g. minutes, pages")
+        form.addRow("Daily goal", goal)
+        form.addRow("Unit", unit)
+        goal.setEnabled(False)
+        unit.setEnabled(False)
+        kind.currentIndexChanged.connect(lambda index: (goal.setEnabled(index == 1), unit.setEnabled(index == 1)))
+        error = label("")
+        form.addRow(error)
+        controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        def save():
+            try:
+                self.session.add_habit(name.text(), "quantity" if kind.currentIndex() else "check",
+                                       goal.value() if kind.currentIndex() else 1, unit.text())
+            except ValueError as exc:
+                error.setText(str(exc))
+                return
+            dialog.accept()
+            self.request_refresh()
+        controls.accepted.connect(save)
+        controls.rejected.connect(dialog.reject)
+        form.addRow(controls)
+        dialog.exec()
+
+    def set_habit(self, habit, value):
+        self.session.set_habit(habit, date.today(), value)
+        self.render_statistics()
+
+    def render_habits(self):
+        clear_layout(self.habit_rows)
+        self.habit_count.setText(f"{len(self.session.habits)} of 20 habits")
+        self.add_habit_button.setEnabled(len(self.session.habits) < 20)
+        for habit in self.session.habits:
+            box = QGroupBox(habit.name)
+            row = QHBoxLayout(box)
+            value = self.session.habit_value(habit, date.today())
+            if habit.kind == "study":
+                row.addWidget(label(f"{value / 60:.2f} h focused today"), 1)
+                row.addWidget(button("Open study logger", lambda: self.navigate(0)))
+            elif habit.kind == "check":
+                check = QCheckBox("10-minute goal completed" if habit.id == "scripture" else "Completed today")
+                check.setChecked(bool(value))
+                check.toggled.connect(lambda checked, h=habit: self.set_habit(h, float(checked)))
+                row.addWidget(check)
+            else:
+                row.addWidget(label(f"Today's total / goal {habit.goal:g} {habit.unit}"), 1)
+                amount = QDoubleSpinBox()
+                amount.setRange(0, 100000000)
+                amount.setValue(value)
+                amount.setSuffix(f" {habit.unit}" if habit.unit else "")
+                amount.setAccessibleName(f"Today's {habit.name} total")
+                amount.valueChanged.connect(lambda number, h=habit: self.set_habit(h, number))
+                row.addWidget(amount)
+            self.habit_rows.addWidget(box)
 
     def build_statistics(self):
-        layout = self.page("[ STATISTICS ]", "Session study totals and scripture completion. Statistics weeks run Sunday through Saturday.")
+        layout = self.page("Statistics", "Study Time and habit completion for this session.")
+        row = QHBoxLayout()
         self.stats_range = QComboBox()
         self.stats_range.addItems(["Week", "Month", "Year"])
         self.stats_range.currentTextChanged.connect(self.render_statistics)
-        layout.addWidget(self.stats_range)
+        row.addWidget(self.stats_range)
+        row.addStretch()
+        layout.addLayout(row)
         self.stats_summary = label("")
         layout.addWidget(self.stats_summary)
         self.chart = StudyChart()
-        layout.addWidget(self.chart)
-        self.stats_daily = QListWidget()
-        self.stats_daily.setMinimumHeight(130)
-        layout.addWidget(self.stats_daily)
-        layout.addWidget(label("Averages and completion use every calendar day in the selected period, including unlogged and future days as zero. Only this open session contributes data.", True))
+        layout.addWidget(self.chart, 1)
+        self.habit_summary = label("")
+        layout.addWidget(self.habit_summary)
+        layout.addWidget(label("Averages include all calendar days in the period, including future days as zero. Added habits count days from their addition date.", True))
 
     def render_statistics(self):
         start, end = period(date.today(), self.stats_range.currentText())
         days = days_between(start, end)
         logs = [self.session.logs.get(day, DailyLog()) for day in days]
         hours = [log.focused / 60 for log in logs]
-        scripture = sum(log.scripture for log in logs)
-        focus_goal = sum(log.focused >= 480 for log in logs)
-        self.stats_summary.setText(f"{start:%b %d, %Y} — {end:%b %d, %Y}\n"
-            f"Focused: {sum(hours):.2f} h  /  daily average: {sum(hours) / len(days):.2f} h\n"
-            f"Study goal met: {focus_goal}/{len(days)} days ({focus_goal / len(days):.0%})  /  "
-            f"Scripture: {scripture}/{len(days)} days ({scripture / len(days):.0%})")
+        self.stats_summary.setText(f"{start:%b %d} – {end:%b %d, %Y}\n"
+                                   f"Focused: {sum(hours):.2f} h     Daily average: {sum(hours) / len(days):.2f} h")
         self.chart.values = hours
         self.chart.update()
-        self.stats_daily.clear()
-        for day, log in zip(days, logs):
-            self.stats_daily.addItem(f"{day:%a %b %d} / {log.focused / 60:.2f} h focused / scripture {'done' if log.scripture else 'incomplete'}")
+        summaries = []
+        for habit in self.session.habits:
+            scheduled = days if habit.id in ("study", "scripture") else [d for d in days if d >= habit.added]
+            values = [self.session.habit_value(habit, day) for day in scheduled]
+            count = len(values)
+            met = sum(v >= habit.goal for v in values)
+            average = f" · average {sum(values) / count:.2f} {habit.unit}" if count and habit.kind == "quantity" else ""
+            summaries.append(f"{habit.name}: {met}/{count} days completed ({met / count:.0%}){average}" if count else f"{habit.name}: no scheduled days")
+        self.habit_summary.setText("\n".join(summaries))
 
     def tick(self):
         now = datetime.now()
         self.clock.setText(now.strftime("%I:%M:%S %p").lstrip("0"))
-        self.date_label.setText(now.strftime("%A / %B %d, %Y"))
+        self.date_label.setText(now.strftime("%A, %B %d, %Y"))
         if now.date() != self.today:
             self.today = now.date()
-            self.refresh()
+            self.request_refresh()
+
+    def request_refresh(self):
+        if not self.refresh_pending:
+            self.refresh_pending = True
+            QTimer.singleShot(0, self.refresh)
 
     def refresh(self):
-        today = date.today()
-        log = self.session.log(today)
-        for total, progress, balance, scripture in self.habit_views:
-            total.setText(f"FOCUSED STUDY / {log.focused // 60}h {log.focused % 60:02}m of 8h")
-            progress.setValue(min(log.focused, 480))
-            progress.setFormat(f"{log.focused / 480:.0%} of daily goal")
-            balance.setText(f"BREAK BALANCE / {log.balance:+d} min  •  {log.breaks} min taken")
-            scripture.blockSignals(True)
-            scripture.setChecked(log.scripture)
-            scripture.blockSignals(False)
-        self.upcoming.clear()
-        for day in days_between(today, today + timedelta(days=6)):
-            for event in self.session.events_on(day):
-                item = QListWidgetItem(f"{day:%a %b %d} / {event.time or 'All day'} / {event.title} [{event.kind}]")
-                item.setForeground(QColor(EVENT_TYPES[event.kind][2]))
-                self.upcoming.addItem(item)
-        if self.upcoming.count() == 0:
-            self.upcoming.addItem("No events in the next seven days. Add your first event in Calendar.")
-        for items, undated, complete, schedule, unschedule in self.todo_views:
-            selected = self.selected_todo(items)
-            items.clear()
-            for todo in self.session.todos:
-                if undated and todo.scheduled is not None:
-                    continue
-                text = todo.title + (f" / planned {todo.scheduled:%b %d}" if todo.scheduled else "")
-                item = QListWidgetItem(text)
-                item.setData(Qt.ItemDataRole.UserRole, todo.id)
-                items.addItem(item)
-                if selected and selected.id == todo.id:
-                    items.setCurrentItem(item)
-            if items.count() == 0:
-                item = QListWidgetItem("No undated to-dos. Add one above." if undated else "No active to-dos. Add your first task above.")
-                item.setFlags(Qt.ItemFlag.NoItemFlags)
-                items.addItem(item)
-            self.todo_selection(items, complete, schedule, unschedule)
+        self.refresh_pending = False
+        log = self.session.log(date.today())
+        self.study_total.setText(f"{log.focused // 60}h {log.focused % 60:02}m focused / 8h goal")
+        self.study_progress.setValue(min(log.focused, 480))
+        self.study_progress.setFormat(f"{log.focused / 480:.0%} of daily goal")
+        self.break_balance.setText(f"Break balance: {log.balance:+d} min")
+        self.break_balance.setToolTip(f"{log.breaks} minutes taken. Each focus log earns 10 minutes; balance resets daily and may be negative.")
+        self.render_dashboard()
         self.render_calendar()
+        self.render_todos()
+        self.render_habits()
         self.render_statistics()
+        for dialog in self.day_dialogs:
+            dialog.render()
 
 
 def main():
@@ -530,7 +686,7 @@ def main():
     app.setApplicationName("LifeDashboard")
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
-    font = QFont("monospace", 10)
+    font = QFont("monospace", 11)
     font.setStyleHint(QFont.StyleHint.Monospace)
     app.setFont(font)
     window = MainWindow()
