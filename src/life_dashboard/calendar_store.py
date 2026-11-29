@@ -14,7 +14,7 @@ import sys
 from uuid import uuid4
 
 from .state import Event, Occurrence, OccurrenceOverride
-from .calendar_policy import CATEGORIES, DAY_GROUPS, default_urgency, occurrence_sort_key
+from .calendar_policy import CATEGORIES, DAY_GROUPS, default_urgency, effective_urgency, occurrence_sort_key
 
 SCHEMA_VERSION = 3
 
@@ -44,6 +44,10 @@ class CalendarEntry(Event):
     @property
     def category_info(self):
         return CATEGORIES[self.kind]
+
+    @property
+    def day_group(self):
+        return effective_urgency(self.kind, self.urgency)
 
     @property
     def recurring(self):

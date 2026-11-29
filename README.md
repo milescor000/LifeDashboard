@@ -67,13 +67,19 @@ and a graphical desktop are required. This is a different launcher from
 8. Close and reopen the Calendar launcher to verify saved entries, edits,
    deletions, and recurring exceptions survive. Replacing the downloaded source
    folder or switching branches does not relocate or clear the database.
-9. Choose **Day group** in the event editor. Week blocks and selected-date
+9. For School entries, choose **Day group**: `1 - Before Midnight`,
+   `2 - At Midnight`, or `3 - In Class`. Life categories are automatically placed
+   in the bottom group, with no Life option in the dropdown. Week blocks and selected-date
    lists group entries from top to bottom: Before midnight (usually before
    class), Due at midnight, In class, then Life. Empty groups are omitted.
-   New Life entries default to Life; you may explicitly choose another group.
+   This also places older Life entries in the bottom group without migrating
+   or rewriting their saved records. School entries retain their saved groups;
+   an old School entry explicitly assigned to the bottom group stays there
+   until you choose one of the three options and save it.
    Within each group, types use one consistent color order, and each type's
    timed events precede its untimed events, sorted by time. Month markers use
-   the same ordering. Day-group changes to a recurring entry apply to the series.
+   the same ordering. Changing an entry's type to Life automatically uses the
+   bottom group; changing it back to School restores a valid School choice.
 
 ### Adjust day grouping and color/type order
 

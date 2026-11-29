@@ -96,8 +96,12 @@ class EntryEditor(QDialog):
         self.urgency = QComboBox()
         self.urgency.setAccessibleName("Event day group")
         for key, _, description in DAY_GROUPS:
-            self.urgency.addItem(description, key)
+            if key != "life":
+                self.urgency.addItem(description, key)
+        # Keep a formerly saved School bottom-group value until explicitly reassigned.
+        self.urgency.setPlaceholderText("Previously saved bottom group")
         self.urgency.setCurrentIndex(self.urgency.findData(entry.urgency))
+        self.life_group_hint = label("Life events are placed in the bottom group automatically.", True)
         self.previous_kind = entry.kind
         self.kind.setEnabled(not (occurrence and entry.recurring))
         self.start = date_edit(occurrence.day if occurrence and entry.recurring else entry.start)
@@ -114,6 +118,7 @@ class EntryEditor(QDialog):
         form.addRow("Title", self.title)
         form.addRow("Event type", self.kind)
         form.addRow("Day group", self.urgency)
+        form.addRow(self.life_group_hint)
         form.addRow(self.start_label, self.start)
         form.addRow(self.end_label, self.end)
         form.addRow(self.timed, self.time)
@@ -145,9 +150,12 @@ class EntryEditor(QDialog):
         color = CATEGORIES[kind][2]
         self.kind.setStyleSheet(f"QComboBox {{ color: {color}; }}")
         if kind != self.previous_kind:
-            if self.urgency.currentData() == default_urgency(self.previous_kind):
+            if CATEGORIES[kind][0] != "Life" and (self.urgency.currentIndex() < 0 or self.urgency.currentData() == default_urgency(self.previous_kind)):
                 self.urgency.setCurrentIndex(self.urgency.findData(default_urgency(kind)))
             self.previous_kind = kind
+        life = CATEGORIES[kind][0] == "Life"
+        self.form.setRowVisible(self.urgency, not life)
+        self.form.setRowVisible(self.life_group_hint, life)
         ranged = kind == "Multi-day"
         self.form.setRowVisible(self.end, ranged)
         if not ranged:
@@ -156,7 +164,7 @@ class EntryEditor(QDialog):
                                  else "Planned work day" if kind == "To-do" else "Occurrence date" if self.occurrence and self.entry.recurring else "Start date" if ranged else "Date")
         self.end_label.setText("Through")
         if self.occurrence and self.entry.recurring:
-            text = "Title and day-group changes apply to the series. Moving this date affects only this occurrence. Category and color remain fixed."
+            text = "Title changes apply to the series. Moving this date affects only this occurrence. Category and color remain fixed."
         elif kind == "ExamProject":
             text = "Single-date red entry. Create separate entries for an exam’s opening and closing dates."
         elif kind == "Multi-day":
@@ -173,7 +181,7 @@ class EntryEditor(QDialog):
     def candidate(self):
         entry = deepcopy(self.entry)
         entry.title = self.title.text().strip()
-        entry.urgency = self.urgency.currentData()
+        entry.urgency = "life" if CATEGORIES[self.kind.currentData()][0] == "Life" else (self.urgency.currentData() or entry.urgency)
         time = self.time.time().toString("HH:mm") if self.timed.isChecked() else ""
         if self.occurrence and entry.recurring:
             original = self.occurrence.original

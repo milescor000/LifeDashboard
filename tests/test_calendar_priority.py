@@ -106,9 +106,15 @@ class MigrationAndOrderTests(unittest.TestCase):
             for entry in entries:
                 store.save(entry)
             occurrences = CalendarData(store.list_entries()).occurrences_on(self.today)
-            expected = [(group, kind, time) for group, _, _ in DAY_GROUPS
-                        for kind in EVENT_TYPE_ORDER for time in ('09:00', '14:00', '')]
-            self.assertEqual([(o.event.urgency, o.kind, o.time) for o in occurrences], expected)
+            expected = [(group, kind, time) for group, _, _ in DAY_GROUPS if group != 'life'
+                        for kind in EVENT_TYPE_ORDER if CATEGORIES[kind][0] == 'School'
+                        for time in ('09:00', '14:00', '')]
+            expected += [('life', kind, time) for kind in EVENT_TYPE_ORDER
+                         for time in ('09:00', '14:00', '')
+                         for _ in range(4 if CATEGORIES[kind][0] == 'Life' else 1)]
+            self.assertEqual([(o.event.day_group, o.kind, o.time) for o in occurrences], expected)
+            self.assertEqual({e.title: e.urgency for e in store.list_entries()},
+                             {e.title: e.urgency for e in entries})
             red = CalendarEntry('No ranges', self.today, self.today + timedelta(days=2), 'ExamProject')
             with self.assertRaises(ValueError):
                 store.save(red)
@@ -148,7 +154,10 @@ class PriorityInterfaceTests(unittest.TestCase):
             option = QStyleOptionViewItem()
             editor.kind.itemDelegate().initStyleOption(option, editor.kind.model().index(i, 0))
             self.assertEqual(option.palette.color(option.palette.ColorRole.HighlightedText), QColor(CATEGORIES[kind][2]))
-        self.assertEqual(editor.urgency.currentData(), 'life')
+        self.assertEqual([editor.urgency.itemText(i) for i in range(editor.urgency.count())],
+                         ['1 - Before Midnight', '2 - At Midnight', '3 - In Class'])
+        self.assertFalse(editor.form.isRowVisible(editor.urgency))
+        self.assertTrue(editor.form.isRowVisible(editor.life_group_hint))
         editor.kind.setCurrentIndex(editor.kind.findData('ExamProject'))
         self.assertEqual(editor.urgency.currentData(), 'before_midnight')
         self.assertFalse(editor.form.isRowVisible(editor.end))
@@ -158,6 +167,53 @@ class PriorityInterfaceTests(unittest.TestCase):
         editor.save()
         saved = self.store.list_entries()[0]
         self.assertEqual((saved.kind, saved.start, saved.end, saved.urgency), ('ExamProject', date.today(), date.today(), 'midnight_due'))
+        editor.deleteLater()
+
+    def test_automatic_life_group_preserves_existing_data_and_type_switches(self):
+        today = date.today()
+        existing = CalendarEntry('Existing Life entry', today, today, 'One-time', '10:30', urgency='in_class')
+        school = CalendarEntry('School entry', today, today, 'Homework', urgency='midnight_due')
+        self.window.save_entry(existing)
+        self.window.save_entry(school)
+        before = [tuple(r) for r in self.store.connection.execute('SELECT * FROM calendar_events ORDER BY id')]
+        self.window.reload_calendar()
+        occurrences = self.window.session.occurrences_on(today)
+        self.assertEqual([o.title for o in occurrences], ['School entry', 'Existing Life entry'])
+        self.assertEqual(occurrences[1].event.day_group, 'life')
+        editor = EntryEditor(self.window, today, occurrences[1])
+        self.assertFalse(editor.form.isRowVisible(editor.urgency))
+        self.assertEqual(editor.candidate().urgency, 'life')
+        self.assertEqual([tuple(r) for r in self.store.connection.execute('SELECT * FROM calendar_events ORDER BY id')], before)
+        editor.kind.setCurrentIndex(editor.kind.findData('ExamProject'))
+        self.assertTrue(editor.form.isRowVisible(editor.urgency))
+        self.assertEqual(editor.urgency.currentData(), 'in_class')
+        editor.urgency.setCurrentIndex(editor.urgency.findData('midnight_due'))
+        editor.kind.setCurrentIndex(editor.kind.findData('One-time'))
+        self.assertFalse(editor.form.isRowVisible(editor.urgency))
+        self.assertEqual(editor.candidate().urgency, 'life')
+        editor.kind.setCurrentIndex(editor.kind.findData('Homework'))
+        self.assertEqual(editor.urgency.currentData(), 'midnight_due')
+        editor.kind.setCurrentIndex(editor.kind.findData('One-time'))
+        editor.save()
+        saved = {e.id: e for e in self.store.list_entries()}
+        self.assertEqual((saved[existing.id].title, saved[existing.id].time, saved[existing.id].start),
+                         (existing.title, existing.time, existing.start))
+        self.assertEqual(saved[existing.id].urgency, 'life')
+        self.assertEqual(saved[school.id].urgency, 'midnight_due')
+        editor.deleteLater()
+
+    def test_legacy_school_bottom_assignment_is_not_silently_rewritten(self):
+        today = date.today()
+        entry = CalendarEntry('Previously bottom', today, today, 'Homework', urgency='life')
+        self.window.save_entry(entry)
+        occurrence = self.window.session.occurrences_on(today)[0]
+        editor = EntryEditor(self.window, today, occurrence)
+        self.assertEqual(editor.urgency.count(), 3)
+        self.assertEqual(editor.urgency.currentIndex(), -1)
+        self.assertEqual(editor.candidate().urgency, 'life')
+        editor.urgency.setCurrentIndex(editor.urgency.findData('midnight_due'))
+        editor.save()
+        self.assertEqual(self.store.list_entries()[0].urgency, 'midnight_due')
         editor.deleteLater()
 
     def test_week_groups_and_day_list_use_same_order(self):
