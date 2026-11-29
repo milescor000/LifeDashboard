@@ -2,13 +2,26 @@
 
 Confirmed implementation choices for LifeDashboard.
 
+Storage decisions below apply to the active Calendar-only prototype and its
+future dashboard integration. Existing multi-tab UI decisions are retained;
+[README.md](../README.md) describes the Calendar-only launcher's interaction
+and date-range refinements. The older multi-tab launcher remains in-memory.
+
 | Area | Decision |
 |---|---|
 | App type | Standalone desktop application |
 | GUI framework | PySide6 with Qt Widgets |
 | Visual theme | Black background, white text, green accents; readable monospaced retro-computer styling with less decoration and fewer borders |
 | Navigation | Dashboard, Calendar, Habits, To-dos, Statistics, Quotes, Projects |
-| Prototype data | In-memory only; no database, persistent storage, sync, backup, or export; reset everything on exit |
+| Prototype data | Calendar-only launcher persists calendar entries in local SQLite; earlier multi-tab launcher and other features remain in-memory; no sync or user-facing backup/export yet |
+| Calendar storage location | Fixed per-user OS data directory: `LifeDashboard/calendar.sqlite3`, outside the repository; independent of branch, checkout, virtual environment, app title, and version |
+| SQLite schema | Version 2, tracked by `PRAGMA user_version`; v1 adds `calendar_events`, v2 adds `calendar_exclusions`, `calendar_overrides`, and a moved-date index; [schema details](requirements.md#tables-and-schema-versions) |
+| Saved event identity | Stable event/series IDs and category keys; original scheduled dates identify recurring occurrences; foreign-key child rows cascade only when their parent entry is deleted |
+| Recurring storage | Store exclusions and moved-date/time overrides rather than all future instances; override time `NULL` inherits, empty string removes a time, and `HH:MM` sets one |
+| Atomic edits and conflicts | Save an entry and its exceptions together; preserve unrelated rows; per-entry revisions reject stale updates/deletes; retain creation timestamps and update modified timestamps |
+| Schema evolution | Ordered non-destructive migrations in a transaction; back up every existing versioned database before upgrading; abort on backup failure and roll back migration failures |
+| Migration backups | SQLite-consistent backup beside the user database: `calendar.before-v<old>-to-v<new>-<timestamp>-<suffix>.sqlite3`; private local data, excluded from Git |
+| Storage errors | Refuse unsupported newer, unrecognized unversioned, or incomplete schemas; never reset an existing database to recover from a failure; show errors and preserve unsaved editor input |
 | Calendar ownership | Dashboard is the primary calendar; start empty rather than migrate Goodnotes entries |
 | Calendar default | Week view; toggle to Month view; Sunday through Saturday |
 | Dashboard | Quote of the day at the top, then Study Time logger and shared week calendar; Current week / Next week only; no undated to-do list or other habit logging |
@@ -34,10 +47,10 @@ Confirmed implementation choices for LifeDashboard.
 | Quotes | View/add/delete quotes with optional author; empty by default; plain text; quote of the day stable within the local day/session unless explicitly deleted; deletion replaces it or restores empty state |
 | Projects | Add/delete projects; active/inactive toggle; add/edit/delete/complete/reopen next steps; only active projects’ unfinished steps appear on Dashboard below its week calendar |
 | Project data | Separate from School Project calendar events; no implicit calendar entries; inactivity preserves steps; confirm deletion with its steps |
-| Data preservation | Keep existing focus/break fields and collections; compute new goal total without rewriting logged values; no persistent store/schema exists to migrate; quotes/projects remain in memory until local saving is added |
+| Data preservation | Preserve saved calendar records, IDs, and location through updates/branches; keep existing raw focus/break fields and compute credited goal time without rewriting logs; other tabs, quotes, and projects remain in-memory pending later persistence work |
 | Future data scope | Local to each laptop; no automatic device sync |
-| Future new installation | Starts with an empty personal database |
-| Future data portability | Manual full backup/restore and CSV export; importing a backup is an explicit action; deferred beyond prototype |
+| New calendar installation | Empty on first use only; reopen the same compatible local database on subsequent launches; do not seed sample events |
+| Future data portability | User-facing manual full backup/restore and CSV export remain deferred; importing a backup will be explicit; automatic migration backups are upgrade protection |
 | Repository privacy | Do not commit populated databases, backups, or personal exports |
 
 Update this file if a confirmed implementation choice changes.

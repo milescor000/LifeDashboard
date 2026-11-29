@@ -1,7 +1,11 @@
 # LifeDashboard Requirements
 
-Working specification for a standalone Python desktop dashboard. The current
-phase is a runnable PySide6 / Qt Widgets UI prototype with in-memory data only.
+Working specification for a standalone Python desktop dashboard using PySide6
+and Qt Widgets. The active Calendar-only prototype persists calendar entries
+in local SQLite. The earlier multi-tab prototype remains in-memory; persistence
+for its other features is deferred. The feature requirements below retain that
+full-dashboard specification; Calendar-only interaction/date refinements and
+launch instructions are described in [README.md](../README.md).
 
 ## Interface and navigation
 
@@ -10,9 +14,11 @@ phase is a runnable PySide6 / Qt Widgets UI prototype with in-memory data only.
   retro-computer style. Prefer clear labels, generous spacing, and few borders
   over dense terminal decorations.
 - Show the live local date and a 12-hour clock with AM/PM.
-- Calendar and to-do state starts empty. Begin with Study Time and Scripture
-  Study as the only added habits. Start Quotes and Projects empty as well.
-  Reset all data on exit.
+- Calendar starts empty on first use and reopens saved entries on later runs
+  of the Calendar-only launcher. Do not clear it on application updates or
+  branch changes. The earlier multi-tab prototype still resets its own
+  in-memory state on exit: empty calendar/to-dos/quotes/projects and only
+  Study Time and Scripture Study added initially.
 
 ## Dashboard
 
@@ -184,11 +190,84 @@ Daily 10-minute goal, tracked as done/not done on Habits.
   there is no implicit scheduling or creation of calendar entries.
 - Projects, activation, steps, and completion are in-memory only for now.
 
+## SQLite calendar storage
+
+The Calendar-only launcher (`python -m life_dashboard.calendar_app`) saves
+calendar entries locally. The canonical schema, migrations, and storage code
+are in [calendar_store.py](../src/life_dashboard/calendar_store.py). The current
+schema version is **2**, tracked with SQLite `PRAGMA user_version`.
+
+### Location and lifetime
+
+- Use a fixed `LifeDashboard/calendar.sqlite3` file under the operating
+  system's per-user application data directory, outside the repository.
+- Keep this path independent of the checkout, Git branch, working directory,
+  virtual environment, application title, and version. Replacing source files
+  or reopening an updated app must preserve and reuse saved entries.
+- Create an empty database on first use only. Reopen an existing compatible
+  database; never substitute a fresh one when loading or migration fails.
+- Show the exact path through the Calendar's Database location control and
+  the `--print-db-path` command (which does not create/open the file).
+
+| OS | Database path |
+|---|---|
+| Windows | `%LOCALAPPDATA%\LifeDashboard\calendar.sqlite3`; fallback: `~/AppData/Local/LifeDashboard/calendar.sqlite3` |
+| macOS | `~/Library/Application Support/LifeDashboard/calendar.sqlite3` |
+| Linux | `$XDG_DATA_HOME/LifeDashboard/calendar.sqlite3` when absolute; otherwise `~/.local/share/LifeDashboard/calendar.sqlite3` |
+
+### Tables and schema versions
+
+| Added in version | Table | Columns and purpose |
+|---|---|---|
+| 1 | `calendar_events` | `id TEXT PRIMARY KEY` (stable entry/series ID); `title TEXT` (required, nonblank); `category TEXT` (stable category key); `start_date TEXT`, `end_date TEXT` (ISO `YYYY-MM-DD`); `time TEXT` (local `HH:MM`, or empty string when unset); `revision INTEGER` (starts at 1); `created_at TEXT`, `updated_at TEXT` (UTC timestamps) |
+| 2 | `calendar_exclusions` | `event_id TEXT`, `original_date TEXT`; composite primary key `(event_id, original_date)`; records a recurring occurrence removed through completion/deletion |
+| 2 | `calendar_overrides` | `event_id TEXT`, `original_date TEXT`, `date TEXT`, nullable `time TEXT`; composite primary key `(event_id, original_date)`; stores a moved occurrence and/or its time override |
+
+- Both child tables reference `calendar_events(id)` with `ON DELETE CASCADE`;
+  enable foreign-key enforcement on each connection. Version 2 also creates
+  the `calendar_override_dates` index on `calendar_overrides(date)`.
+- Keep the original scheduled date as an occurrence's identity even when it
+  moves to another date. Override time `NULL` inherits the series time; an
+  empty string explicitly clears the time; `HH:MM` supplies another time.
+- Recurrence is derived from category and start date (weekly, biweekly, or
+  monthly); do not materialize an unlimited list of future occurrences.
+- Preserve category keys and entry IDs across app updates. Validate category,
+  time format, and date/range rules in the application before saving; these
+  rules are not all SQL constraints. The SQL also requires event fields other
+  than the primary key to be non-null and checks that titles are nonblank.
+- Commit each entry and its recurring exceptions in one transaction. Changes
+  must affect only that entry, preserving unrelated rows. Increment its
+  revision on updates, retain its creation timestamp, and update its modified
+  timestamp. Reject stale updates/deletions rather than overwriting a newer
+  edit from another window; provide Reload so the user can resolve the conflict.
+
+### Migrations and failure handling
+
+- Apply ordered, versioned, non-destructive migrations in a transaction. A
+  fresh database applies versions 1 and 2 together without adding sample data.
+- Before upgrading any existing versioned database, make a consistent SQLite
+  backup beside it using SQLite's backup API. Name it
+  `calendar.before-v<old>-to-v<new>-<timestamp>-<suffix>.sqlite3`.
+- Abort an upgrade if its backup fails. Roll back a failed migration; do not
+  drop, clear, or replace existing user data as an error-recovery shortcut.
+- Refuse newer unsupported versions, unrecognized unversioned databases, and
+  incomplete/unrecognized schemas with an error, leaving them unchanged.
+- Report save/load failures visibly. A failed save must not be presented as a
+  successful edit. Preserve the user's editor input so they can retry.
+
 ## Data scope and later work
 
-- No database, persistent storage, sync, backup, or export in this prototype.
-- Do not seed the calendar or to-do list with sample or personal data.
-- Keep private records, populated databases, and secrets out of Git.
-- Future full app: personal data local to each laptop, no automatic device
-  sync, a fresh empty database on installation, and deliberate manual full
-  backup/restore plus CSV export. These remain deferred product decisions.
+- SQLite persistence currently covers only the independent Calendar launcher.
+  Its brown scheduled to-dos are calendar entries; linking them to the separate
+  To-dos list is future integration work. No other tab's data is stored in this
+  schema yet; the older multi-tab app does not read or write this database.
+- Keep calendar data local to the laptop. Do not seed sample personal entries,
+  migrate Goodnotes records automatically, or add automatic device sync.
+- Keep private records, populated databases, migration backups, and secrets out
+  of Git. Tests must use disposable databases rather than the real user file.
+- Extend this storage foundation through future versioned migrations when
+  integrating the full dashboard, preserving calendar IDs, records, and the
+  established file location. Add persistent schemas for other features only
+  when that work is explicitly undertaken.
+- User-facing full backup/restore and CSV export remain deferred. Automatic
+  pre-migration backups protect upgrades and do not constitute those features.

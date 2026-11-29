@@ -7,10 +7,11 @@ A Python-based laptop dashboard for keeping habits, calendar events, and importa
 This branch adds an independent **Calendar-only** PySide6 / Qt Widgets launcher
 with local SQLite storage. It does not open or implement the other tabs. The
 original multi-tab in-memory prototype and its files remain available below.
-The requirements, decisions, and roadmap documents are unchanged. In this
-isolated calendar, tests span every date from opening through closing, as
-requested for this branch; the older endpoint-only behavior is unchanged in
-the original multi-tab app.
+The SQLite requirements and schema are documented in [requirements.md](docs/requirements.md),
+the design choices in [decisions.md](docs/decisions.md), and completed/future
+storage work in [roadmap.md](docs/roadmap.md). Those planning documents remain
+unchanged for this refinement. The current Calendar-only behavior and schema
+version 3 are described below; the older multi-tab app is unchanged.
 
 ### Run the Calendar prototype
 
@@ -49,19 +50,41 @@ and a graphical desktop are required. This is a different launcher from
    category (fixed for an existing recurring series), and date/range. Use the
    editor's Delete action to remove it. A completion checkbox also removes the
    active entry/occurrence. Changes save immediately after a successful action.
-5. Add a Test with an open/close range: it appears on all dates in that range.
-   Projects use their due date. A brown scheduled To-do uses its planned work
-   day and is a calendar entry; this launcher has no to-do-management tab.
+5. Choose the single red **Exams & projects** type. Create one entry for an
+   exam's opening date and another for its closing date; each appears only on
+   its own selected date. There is no range control for this type. Only gray
+   Multi-day Life entries span a range. A brown scheduled To-do uses its planned
+   work day; this launcher has no to-do-management tab.
+   Every event-type menu option uses its associated color on a dark background,
+   including while selected.
 6. Weekly/biweekly/monthly Life recurrence, per-occurrence completion/deletion,
    series deletion, title edits for the series, and one-occurrence/series time
    edits remain supported. Monthly dates absent from a month are skipped.
 7. Drag an event or Month marker onto another date. A recurring move affects
-   only that occurrence; a ranged Test or gray Multi-day event shifts its full
-   range, preserving duration. The date fields in the editor also let you move
+   only that occurrence; a gray Multi-day event shifts its full range,
+   preserving duration. The date fields in the editor also let you move
    across weeks/months.
 8. Close and reopen the Calendar launcher to verify saved entries, edits,
    deletions, and recurring exceptions survive. Replacing the downloaded source
    folder or switching branches does not relocate or clear the database.
+9. Choose **Day group** in the event editor. Week blocks and selected-date
+   lists group entries from top to bottom: Before midnight (usually before
+   class), Due at midnight, In class, then Life. Empty groups are omitted.
+   New Life entries default to Life; you may explicitly choose another group.
+   Within each group, types use one consistent color order, and each type's
+   timed events precede its untimed events, sorted by time. Month markers use
+   the same ordering. Day-group changes to a recurring entry apply to the series.
+
+### Adjust day grouping and color/type order
+
+Edit **DAY_GROUPS** and **EVENT_TYPE_ORDER** in
+[src/life_dashboard/calendar_policy.py](src/life_dashboard/calendar_policy.py).
+Their tuple order controls display priority; keep the stored keys stable.
+The initial color/type order is blue homework, red exams/projects, orange
+planned work, yellow organization, white one-time, green weekly, pink biweekly,
+purple monthly, gray multi-day, and brown to-do. Equal type/time entries use
+title and stable IDs as tie breakers. No database migration is needed just to
+reorder these settings. Categories and group defaults live in that same module.
 
 ### Stable local database location
 
@@ -93,14 +116,29 @@ and projects are unaffected. There is no device sync or user export feature.
   `calendar_events` (stable ID, title, category key, inclusive dates, optional
   time, revision, and timestamps). Version 2 adds `calendar_exclusions` and
   `calendar_overrides` for recurring occurrences, plus a date index. Child rows
-  refer to the event ID with foreign keys.
+  refer to the event ID with foreign keys. **Version 3** adds the saved `urgency`
+  group and `calendar_legacy_entries` recovery snapshots for converted red types.
+- During the version-3 upgrade, existing Test/Project records become the combined
+  single-date type. A previous multi-date Test becomes independent opening and
+  closing entries, retaining its title and time on both; a same-date Test or a
+  Project remains one entry. The original entry ID stays with the opening entry;
+  the closing entry has its own ID. Intermediate exam dates no longer appear.
+  Original records (including old ranges, timestamps, and exceptions) remain
+  archived in SQLite, and a full pre-upgrade backup is made first. Other event
+  records and recurring exceptions are preserved. Existing Life entries default
+  to the Life group; School entries default to Before midnight.
+  The recovery snapshots are retained even if a converted event is later deleted;
+  they are internal upgrade protection, not a user-visible event history.
+- Use this updated build after upgrading. Older builds that support only schema
+  1/2 will refuse the schema-3 file; they do not downgrade or reset it.
 - Migrations run in a transaction. Every upgrade of an already versioned
   database first makes a SQLite-consistent backup beside the database, named
   `calendar.before-v<old>-to-v<new>-<timestamp>-<suffix>.sqlite3`. Backup failure
   aborts the upgrade. A failed migration rolls back; the old file is not reset.
 - Newer/unknown schema versions and unrecognized unversioned databases are
   refused with an error instead of being overwritten. Category keys and the
-  database filename are stable identifiers for future migrations.
+  database filename are stable identifiers for future migrations; the version-3
+  Test/Project conversion is explicit and retains recovery copies.
 - Entry changes and their recurring exceptions commit together; only the
   affected entry is changed. Revision checks refuse stale saves/deletes from
   another open window, and unrelated entries are preserved. Use Reload after
@@ -118,7 +156,8 @@ On a desktop, omit `QT_QPA_PLATFORM=offscreen` and use your installed interprete
 Calendar tests use temporary databases, not the real per-user calendar. They
 cover fresh schema creation, reopen/edit/delete, categories and date behavior,
 recurring exceptions, versioned upgrade/backup and failure rollback, newer
-schema rejection, stale-write protection, and calendar-only UI interactions.
+schema rejection, stale-write protection, version-3 conversion/rollback,
+urgency/type/time ordering, colored menus, and calendar-only UI interactions.
 
 ## Original multi-tab prototype (in-memory)
 
