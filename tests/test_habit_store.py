@@ -16,7 +16,7 @@ class HabitStoreTests(unittest.TestCase):
     def setUp(self):
         self.temporary = TemporaryDirectory()
         self.path = Path(self.temporary.name) / 'calendar.sqlite3'
-        self.today = date(2026, 11, 29)
+        self.today = date.today()
         self.opened = []
 
     def tearDown(self):
@@ -128,7 +128,7 @@ from life_dashboard.habit_store import HabitStore
 from life_dashboard.calendar_store import CalendarEntry
 import sys
 s = HabitStore(sys.argv[1])
-day = date(2026, 11, 29)
+day = date.today()
 s.save(CalendarEntry('Restart entry', day, day, 'Homework'))
 s.log_focus(day)
 s.log_break(day)
@@ -140,7 +140,7 @@ from datetime import date
 from life_dashboard.habit_store import HabitStore
 import sys
 s = HabitStore(sys.argv[1])
-log = s.get_day(date(2026, 11, 29))
+log = s.get_day(date.today())
 assert (log.focused, log.breaks, log.credited, log.balance, log.scripture) == (50, 10, 60, 0, True)
 assert s.list_entries()[0].title == 'Restart entry'
 s.close()

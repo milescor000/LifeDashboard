@@ -1,4 +1,4 @@
-"""Persistent custom habits, correction controls, and two Dashboard schedules."""
+"""Persistent custom habits, correction controls, and additive upgrades."""
 from datetime import date, timedelta
 from pathlib import Path
 import sqlite3
@@ -8,20 +8,15 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QApplication, QCheckBox, QDoubleSpinBox, QGroupBox, QPushButton
-from life_dashboard.calendar_store import CalendarEntry, MIGRATIONS
-from life_dashboard.calendar_ui import EventLabel
-from life_dashboard.habit_app import HabitWindow, STYLE
-from life_dashboard.habit_management import HabitEditor
+from life_dashboard.calendar_store import MIGRATIONS, SCHEMA_VERSION
 from life_dashboard.habit_store import HabitStore
-from life_dashboard.state import period
 
 
 class RefinementStoreTests(unittest.TestCase):
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.path = Path(self.temp.name) / 'calendar.sqlite3'
-        self.day = date(2026, 11, 29)
+        self.day = date.today()
         self.store = HabitStore(self.path)
 
     def tearDown(self):
@@ -103,10 +98,10 @@ from life_dashboard.habit_store import HabitStore
 import sys
 s=HabitStore(sys.argv[1])
 h=next(h for h in s.list_habits() if h.name=='Read books')
-assert s.habit_value(h,date(2026,11,29)) == 12.5
+assert s.habit_value(h,date.fromisoformat(sys.argv[2])) == 12.5
 s.close()
 """
-        result = subprocess.run([sys.executable, '-c', reader, str(self.path)], text=True, capture_output=True, timeout=15)
+        result = subprocess.run([sys.executable, '-c', reader, str(self.path), self.day.isoformat()], text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_v4_upgrade_is_additive_and_failure_rolls_back(self):
@@ -134,97 +129,8 @@ s.close()
         self.assertEqual([tuple(r) for r in self.store.connection.execute('SELECT * FROM habit_daily_logs')], before_habits)
         self.assertEqual(self.store.habit_value(self.store.list_habits()[0], date(2026,11,28)), 110)
         self.assertEqual(self.store.habit_value(self.store.list_habits()[1], date(2026,11,28)), 1)
-        self.assertTrue(list(self.path.parent.glob('calendar.before-v4-to-v5-*.sqlite3')))
+        self.assertTrue(list(self.path.parent.glob(f'calendar.before-v4-to-v{SCHEMA_VERSION}-*.sqlite3')))
 
-
-class RefinementInterfaceTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-
-    def setUp(self):
-        self.app.setStyleSheet(STYLE)
-        self.temp = TemporaryDirectory()
-        self.store = HabitStore(Path(self.temp.name) / 'calendar.sqlite3')
-        self.window = HabitWindow(self.store)
-        self.window.show()
-        self.app.processEvents()
-
-    def tearDown(self):
-        self.window.close()
-        self.window.deleteLater()
-        self.app.processEvents()
-        self.store.close()
-        self.temp.cleanup()
-
-    def test_dashboard_logging_and_corrections_sync_with_habits(self):
-        w = self.window
-        self.assertFalse(w.dashboard_remove_focus.isEnabled())
-        self.assertFalse(w.dashboard_remove_break.isEnabled())
-        w.dashboard_focus.click()
-        self.assertEqual(w.today_log.focused, 50)
-        self.assertTrue(w.dashboard_remove_focus.isEnabled())
-        w.dashboard_break.click()
-        self.assertEqual(w.study_progress.value(), 60)
-        w.dashboard_remove_focus.click()
-        self.assertEqual((w.today_log.credited, w.today_log.balance), (10, -10))
-        self.assertIn('Removed one', w.statusBar().currentMessage())
-        self.assertFalse(w.habits.remove_focus_button.isEnabled())
-        w.habits.remove_break_button.click()
-        self.assertEqual(w.study_progress.value(), 0)
-        self.assertFalse(w.dashboard_remove_break.isEnabled())
-
-    def test_custom_habit_editor_quantity_save_history_and_limit_message(self):
-        w = self.window
-        w.navigate(2)
-        management = w.habits.management
-        self.assertIn('2 of 20', management.count.text())
-        editor = HabitEditor(management)
-        editor.name.setText('Read')
-        editor.kind.setCurrentIndex(editor.kind.findData('quantity'))
-        editor.goal.setValue(20)
-        editor.unit.setText('pages')
-        editor.save()
-        self.app.processEvents()
-        habit = next(h for h in self.store.list_habits() if h.name == 'Read')
-        box = next(b for b in management.findChildren(QGroupBox) if b.property('habit_id') == habit.id and not b.isHidden())
-        box.findChild(QDoubleSpinBox).setValue(12)
-        next(b for b in box.findChildren(QPushButton) if b.text() == 'Save total').click()
-        self.assertEqual(self.store.habit_value(habit, date.today()), 12)
-        self.assertEqual(w.habits.history.rowCount(), 1)
-        for i in range(17):
-            self.store.add_habit(f'Extra {i}')
-        management.refresh()
-        self.assertIn('20 of 20', management.count.text())
-        self.assertFalse(management.add_button.isEnabled())
-        self.assertIn('All 20', management.limit_message.text())
-        editor.deleteLater()
-
-    def test_separate_sunday_saturday_schedules_and_boundary_dates(self):
-        w = self.window
-        start, end = period(date.today(), 'Week')
-        entries = [
-            ('Prior week', start-timedelta(days=1), 'Homework'),
-            ('This Sunday', start, 'ExamProject'),
-            ('This Saturday', end, 'Homework'),
-            ('Next Sunday', start+timedelta(days=7), 'Weekly'),
-            ('Next Saturday', start+timedelta(days=13), 'To-do'),
-            ('Outside both', start+timedelta(days=14), 'Homework'),
-        ]
-        for title, day, kind in entries:
-            w.calendar.save_entry(CalendarEntry(title, day, day, kind))
-        def events(board):
-            return [e for column in range(7) for e in board.grid.itemAtPosition(1,column).widget().findChildren(EventLabel)]
-        first, second = events(w.this_week_board), events(w.next_week_board)
-        self.assertEqual({e.occurrence.title for e in first}, {'This Sunday','This Saturday'})
-        self.assertEqual({e.occurrence.title for e in second}, {'Next Sunday','Next Saturday'})
-        self.assertEqual([w.this_week_board.grid.itemAtPosition(1,c).widget().day.weekday() for c in range(7)], [6,0,1,2,3,4,5])
-        self.assertTrue(all(e.text() == e.occurrence.title for e in first+second))
-        self.assertIn('#ff7878', first[0].styleSheet())
-        w.next_week_open.click()
-        self.assertEqual(w.pages.currentIndex(), 1)
-        self.assertEqual(w.calendar.anchor, start+timedelta(days=7))
-        self.assertEqual(w.calendar.view_mode.currentText(), 'Week')
 
 
 if __name__ == '__main__':

@@ -7,7 +7,7 @@ from PySide6.QtCore import QEvent, QMimeData, QPoint, Qt, QTime
 from PySide6.QtGui import QDrag
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from .state import EVENT_TYPES, days_between, period
@@ -117,13 +117,13 @@ def add_event_rows(host, layout, occurrences):
 
 
 class DayCell(QFrame):
-    def __init__(self, host, day, occurrences, month=False, outside=False):
+    def __init__(self, host, day, occurrences, month=False, outside=False, compact=False):
         super().__init__()
         self.host, self.day = host, day
         self.setAcceptDrops(True)
         self.setObjectName("todayCell" if day == date.today() else "dayCell")
         self.setMinimumWidth(105)
-        self.setMinimumHeight(105 if month else 300)
+        self.setMinimumHeight(105 if month else 260 if compact else 300)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(7, 7, 7, 7)
         layout.setSpacing(6)
@@ -147,6 +147,18 @@ class DayCell(QFrame):
                 markers.addWidget(EventLabel(occurrence, lambda d=day: getattr(host, "open_event_day", host.open_day)(d), marker=True), i // 3, i % 3)
             markers.setColumnStretch(3, 1)
             events.addLayout(markers)
+        elif compact:
+            for occurrence in occurrences[:3]:
+                event_row = EventRow(host, occurrence)
+                event_label = event_row.findChild(EventLabel)
+                event_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+                event_label.setFixedHeight(42)
+                events.addWidget(event_row)
+            if len(occurrences) > 3:
+                more = QPushButton(f'+{len(occurrences) - 3} more…')
+                more.setToolTip('Open this day in Calendar to see every event')
+                more.clicked.connect(lambda: host.open_event_day(day))
+                events.addWidget(more)
         else:
             add_event_rows(host, events, occurrences)
         if not occurrences and not month:
@@ -154,13 +166,16 @@ class DayCell(QFrame):
             empty.setObjectName("muted")
             events.addWidget(empty)
         events.addStretch()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setWidget(content)
-        scroll.viewport().installEventFilter(self)
         content.installEventFilter(self)
-        layout.addWidget(scroll, 1)
+        if compact:
+            layout.addWidget(content, 1)
+        else:
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            scroll.setWidget(content)
+            scroll.viewport().installEventFilter(self)
+            layout.addWidget(scroll, 1)
 
     def eventFilter(self, watched, event):
         if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
@@ -200,9 +215,10 @@ class DayCell(QFrame):
 
 
 class CalendarBoard(QWidget):
-    def __init__(self, host):
+    def __init__(self, host, compact=False):
         super().__init__()
         self.host = host
+        self.compact = compact
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setSpacing(6)
@@ -230,7 +246,7 @@ class CalendarBoard(QWidget):
             self.grid.setColumnStretch(column, 1)
         for i, day in enumerate(days_between(start, end)):
             cell = DayCell(self.host, day, self.host.session.occurrences_on(day, group), month,
-                           outside=month and day.month != anchor.month)
+                           outside=month and day.month != anchor.month, compact=self.compact)
             self.grid.addWidget(cell, i // 7 + 1, i % 7)
             self.grid.setRowStretch(i // 7 + 1, 1)
         return start, end

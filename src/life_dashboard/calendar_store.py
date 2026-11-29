@@ -16,7 +16,7 @@ from uuid import uuid4
 from .state import Event, Occurrence, OccurrenceOverride
 from .calendar_policy import CATEGORIES, DAY_GROUPS, default_urgency, effective_urgency, occurrence_sort_key
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 
 def database_path():
@@ -166,6 +166,22 @@ MIGRATIONS = {
         )""",
         "CREATE INDEX habit_log_dates ON habit_logs(log_date)",
     ),
+    6: (
+        "ALTER TABLE habit_logs ADD COLUMN recorded_kind TEXT",
+        "ALTER TABLE habit_logs ADD COLUMN recorded_goal REAL",
+        "ALTER TABLE habit_logs ADD COLUMN recorded_unit TEXT",
+        """UPDATE habit_logs SET
+           recorded_kind=(SELECT kind FROM habit_definitions WHERE id=habit_id),
+           recorded_goal=(SELECT goal FROM habit_definitions WHERE id=habit_id),
+           recorded_unit=(SELECT unit FROM habit_definitions WHERE id=habit_id)""",
+        """INSERT INTO habit_logs(habit_id,log_date,value,recorded_kind,recorded_goal,recorded_unit)
+           SELECT 'scripture',log_date,scripture_done,'check',1,'10-minute goal'
+           FROM habit_daily_logs WHERE EXISTS(SELECT 1 FROM habit_definitions WHERE id='scripture')
+           ON CONFLICT(habit_id,log_date) DO NOTHING""",
+        """UPDATE habit_definitions SET created_on=min(created_on,
+           COALESCE((SELECT min(log_date) FROM habit_logs WHERE habit_id=habit_definitions.id),created_on),
+           CASE WHEN id='study' THEN COALESCE((SELECT min(log_date) FROM habit_daily_logs),created_on) ELSE created_on END)""",
+    ),
 }
 
 
@@ -213,6 +229,8 @@ class CalendarStore:
         if version >= 5:
             expected["habit_definitions"] = {"id", "name", "kind", "goal", "unit", "archived", "created_on", "revision", "created_at", "updated_at"}
             expected["habit_logs"] = {"habit_id", "log_date", "value", "revision", "created_at", "updated_at"}
+        if version >= 6:
+            expected["habit_logs"].update({"recorded_kind", "recorded_goal", "recorded_unit"})
         if version:
             for table, columns in expected.items():
                 actual = {row["name"] for row in self.connection.execute(f"PRAGMA table_info({table})")}
