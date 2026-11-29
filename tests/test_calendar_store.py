@@ -60,18 +60,18 @@ class CalendarStoreTests(unittest.TestCase):
     def test_all_categories_and_inclusive_ranges(self):
         store = self.open_store()
         for kind in CATEGORIES:
-            end = self.day + timedelta(days=3) if kind in ('Test', 'Multi-day') else self.day
+            end = self.day + timedelta(days=3) if kind == 'Multi-day' else self.day
             entry = CalendarEntry(kind, self.day, end, kind)
             store.save(entry)
         data = CalendarData(store.list_entries())
         self.assertEqual(len(data.occurrences_on(self.day)), len(CATEGORIES))
-        self.assertEqual({o.kind for o in data.occurrences_on(self.day + timedelta(days=1))}, {'Test', 'Multi-day'})
-        self.assertEqual({o.kind for o in data.occurrences_on(self.day + timedelta(days=3))}, {'Test', 'Multi-day'})
+        self.assertEqual({o.kind for o in data.occurrences_on(self.day + timedelta(days=1))}, {'Multi-day'})
+        self.assertEqual({o.kind for o in data.occurrences_on(self.day + timedelta(days=3))}, {'Multi-day'})
         self.assertEqual(data.occurrences_on(self.day + timedelta(days=4)), [])
         self.assertTrue(all(CATEGORIES[o.kind][0] == 'School' for o in data.occurrences_on(self.day, 'School')))
         self.assertTrue(all(CATEGORIES[o.kind][0] == 'Life' for o in data.occurrences_on(self.day, 'Life')))
-        self.assertIn('Project', {o.kind for o in data.occurrences_on(self.day)})
-        self.assertNotIn('Project', {o.kind for o in data.occurrences_on(self.day + timedelta(days=1))})
+        self.assertIn('ExamProject', {o.kind for o in data.occurrences_on(self.day)})
+        self.assertNotIn('ExamProject', {o.kind for o in data.occurrences_on(self.day + timedelta(days=1))})
 
     def test_recurring_exceptions_reopen_with_inherited_and_explicit_untimed_values(self):
         store = self.open_store()

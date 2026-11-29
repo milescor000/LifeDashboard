@@ -7,16 +7,16 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 import os
+import json
 from pathlib import Path
 import sqlite3
 import sys
 from uuid import uuid4
 
-from .state import EVENT_TYPES, Event, Occurrence, OccurrenceOverride
+from .state import Event, Occurrence, OccurrenceOverride
+from .calendar_policy import CATEGORIES, DAY_GROUPS, default_urgency, occurrence_sort_key
 
-SCHEMA_VERSION = 2
-CATEGORIES = dict(EVENT_TYPES)
-CATEGORIES["Test"] = ("School", "Test / open–close range", "#ff7878", None)
+SCHEMA_VERSION = 3
 
 
 def database_path():
@@ -35,10 +35,23 @@ def database_path():
 @dataclass
 class CalendarEntry(Event):
     revision: int = 0
+    urgency: str = ""
+
+    def __post_init__(self):
+        if not self.urgency:
+            self.urgency = default_urgency(self.kind)
+
+    @property
+    def category_info(self):
+        return CATEGORIES[self.kind]
+
+    @property
+    def recurring(self):
+        return CATEGORIES[self.kind][3] is not None
 
     def occurs_on(self, day):
-        if self.kind == "Test":
-            return self.start <= day <= self.end
+        if self.kind == "ExamProject":
+            return day == self.start
         return super().occurs_on(day)
 
 
@@ -59,7 +72,7 @@ class CalendarData:
             for original, override in entry.overrides.items():
                 if original != day and override.day == day and original not in entry.excluded:
                     result.append(Occurrence(entry, original, day))
-        return sorted(result, key=lambda occurrence: (occurrence.time, occurrence.title.casefold()))
+        return sorted(result, key=occurrence_sort_key)
 
 
 class StoreError(Exception):
@@ -98,6 +111,15 @@ MIGRATIONS = {
             PRIMARY KEY(event_id, original_date)
         )""",
         "CREATE INDEX calendar_override_dates ON calendar_overrides(date)",
+    ),
+    3: (
+        "ALTER TABLE calendar_events ADD COLUMN urgency TEXT NOT NULL DEFAULT 'before_midnight'",
+        """CREATE TABLE calendar_legacy_entries (
+            source_id TEXT PRIMARY KEY,
+            snapshot TEXT NOT NULL,
+            close_event_id TEXT,
+            migrated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+        )""",
     ),
 }
 
@@ -138,6 +160,9 @@ class CalendarStore:
         if version >= 2:
             expected.update({"calendar_exclusions": {"event_id", "original_date"},
                              "calendar_overrides": {"event_id", "original_date", "date", "time"}})
+        if version >= 3:
+            expected["calendar_events"].add("urgency")
+            expected["calendar_legacy_entries"] = {"source_id", "snapshot", "close_event_id", "migrated_at"}
         if version:
             for table, columns in expected.items():
                 actual = {row["name"] for row in self.connection.execute(f"PRAGMA table_info({table})")}
@@ -159,7 +184,34 @@ class CalendarStore:
             for target in range(version + 1, SCHEMA_VERSION + 1):
                 for statement in MIGRATIONS[target]:
                     self.connection.execute(statement)
+                if target == 3:
+                    self._upgrade_event_types()
                 self.connection.execute(f"PRAGMA user_version = {target}")
+
+    def _upgrade_event_types(self):
+        """Normalize legacy red types, retaining a recoverable original snapshot."""
+        life_types = [key for key, info in CATEGORIES.items() if info[0] == "Life"]
+        self.connection.execute(
+            f"UPDATE calendar_events SET urgency='life' WHERE category IN ({','.join('?' for _ in life_types)})", life_types)
+        rows = self.connection.execute("SELECT * FROM calendar_events WHERE category IN ('Test','Project')").fetchall()
+        for row in rows:
+            exclusions = [dict(r) for r in self.connection.execute("SELECT * FROM calendar_exclusions WHERE event_id=?", (row["id"],))]
+            overrides = [dict(r) for r in self.connection.execute("SELECT * FROM calendar_overrides WHERE event_id=?", (row["id"],))]
+            close_id = uuid4().hex if row["category"] == "Test" and row["end_date"] != row["start_date"] else None
+            snapshot = json.dumps({"event": dict(row), "exclusions": exclusions, "overrides": overrides}, ensure_ascii=False)
+            self.connection.execute("INSERT INTO calendar_legacy_entries(source_id,snapshot,close_event_id) VALUES(?,?,?)",
+                                    (row["id"], snapshot, close_id))
+            self.connection.execute(
+                "UPDATE calendar_events SET category='ExamProject', end_date=start_date, revision=revision+1 WHERE id=?", (row["id"],))
+            if close_id:
+                self.connection.execute(
+                    """INSERT INTO calendar_events(id,title,category,start_date,end_date,time,created_at,updated_at,urgency)
+                       VALUES(?,?,'ExamProject',?,?,?,?,?,'before_midnight')""",
+                    (close_id, row["title"], row["end_date"], row["end_date"], row["time"], row["created_at"], row["updated_at"]))
+                # Endpoint exceptions, if present, belong to the independent closing entry.
+                for table in ("calendar_exclusions", "calendar_overrides"):
+                    self.connection.execute(f"UPDATE {table} SET event_id=? WHERE event_id=? AND original_date=?",
+                                            (close_id, row["id"], row["end_date"]))
 
     @staticmethod
     def validate(entry):
@@ -169,8 +221,10 @@ class CalendarStore:
             raise ValueError("Unknown event category. No data was changed.")
         if entry.end < entry.start:
             raise ValueError("The ending date must be on or after the starting date.")
-        if entry.kind not in ("Test", "Multi-day") and entry.end != entry.start:
+        if entry.kind != "Multi-day" and entry.end != entry.start:
             raise ValueError("This category has a single start/due date.")
+        if entry.urgency not in {key for key, _, _ in DAY_GROUPS}:
+            raise ValueError("Choose a valid day group.")
         for value in (entry.time, *(override.time for override in entry.overrides.values())):
             if value:
                 try:
@@ -188,7 +242,7 @@ class CalendarStore:
             for row in self.connection.execute("SELECT * FROM calendar_events ORDER BY start_date, id"):
                 entry = CalendarEntry(row["title"], date.fromisoformat(row["start_date"]),
                                       date.fromisoformat(row["end_date"]), row["category"],
-                                      row["time"], id=row["id"], revision=row["revision"])
+                                      row["time"], id=row["id"], revision=row["revision"], urgency=row["urgency"])
                 entries[entry.id] = entry
             for row in self.connection.execute("SELECT * FROM calendar_exclusions"):
                 entries[row["event_id"]].excluded.add(date.fromisoformat(row["original_date"]))
@@ -208,14 +262,14 @@ class CalendarStore:
         with self.transaction():
             if entry.revision == 0:
                 self.connection.execute(
-                    "INSERT INTO calendar_events(id,title,category,start_date,end_date,time) VALUES(?,?,?,?,?,?)",
-                    (entry.id, entry.title.strip(), entry.kind, entry.start.isoformat(), entry.end.isoformat(), entry.time))
+                    "INSERT INTO calendar_events(id,title,category,start_date,end_date,time,urgency) VALUES(?,?,?,?,?,?,?)",
+                    (entry.id, entry.title.strip(), entry.kind, entry.start.isoformat(), entry.end.isoformat(), entry.time, entry.urgency))
             else:
                 result = self.connection.execute(
-                    """UPDATE calendar_events SET title=?, category=?, start_date=?, end_date=?, time=?,
+                    """UPDATE calendar_events SET title=?, category=?, start_date=?, end_date=?, time=?, urgency=?,
                         revision=revision+1, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
                         WHERE id=? AND revision=?""",
-                    (entry.title.strip(), entry.kind, entry.start.isoformat(), entry.end.isoformat(), entry.time, entry.id, entry.revision))
+                    (entry.title.strip(), entry.kind, entry.start.isoformat(), entry.end.isoformat(), entry.time, entry.urgency, entry.id, entry.revision))
                 if result.rowcount != 1:
                     raise ConflictError("This entry changed in another window or app. Reload and try again; your stored entry was not overwritten.")
             self.connection.execute("DELETE FROM calendar_exclusions WHERE event_id=?", (entry.id,))

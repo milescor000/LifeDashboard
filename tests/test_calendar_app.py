@@ -56,26 +56,26 @@ class CalendarAppTests(unittest.TestCase):
         editor = EntryEditor(self.window, today)
         self.assertEqual(editor.start.date().toPython(), today)
         editor.title.setText('<Read chapter>')
-        editor.kind.setCurrentIndex(editor.kind.findData('Test'))
-        editor.end.setDate(editor.start.date().addDays(2))
+        editor.kind.setCurrentIndex(editor.kind.findData('ExamProject'))
+        self.assertFalse(editor.form.isRowVisible(editor.end))
         editor.save()
         self.app.processEvents()
         entries = self.store.list_entries()
         self.assertEqual(len(entries), 1)
         data = CalendarData(entries)
-        self.assertEqual(len(data.occurrences_on(today + timedelta(days=1))), 1)
+        self.assertEqual(len(data.occurrences_on(today + timedelta(days=1))), 0)
         occurrence = data.occurrences_on(today)[0]
         title_label = EventLabel(occurrence, lambda: None)
         self.assertEqual(title_label.text(), '<Read chapter>')
         self.assertNotIn('all day', title_label.toolTip().lower())
         edit = EntryEditor(self.window, today, occurrence)
-        edit.title.setText('Updated test')
+        edit.title.setText('Updated exam')
         edit.timed.setChecked(True)
         edit.save()
         reopened = CalendarStore(self.path)
         try:
             saved = reopened.list_entries()[0]
-            self.assertEqual((saved.title, saved.time), ('Updated test', '09:00'))
+            self.assertEqual((saved.title, saved.time), ('Updated exam', '09:00'))
         finally:
             reopened.close()
         current = self.window.session.occurrences_on(today)[0]

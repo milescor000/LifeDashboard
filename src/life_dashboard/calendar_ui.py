@@ -22,7 +22,8 @@ class EventLabel(QLabel):
         self.on_click = on_click
         self.origin = QPoint()
         self.dragging = False
-        color = EVENT_TYPES[occurrence.kind][2]
+        category = getattr(occurrence.event, "category_info", None)
+        color = category[2] if category else EVENT_TYPES[occurrence.kind][2]
         time_text = QTime.fromString(occurrence.time, "HH:mm").toString("h:mm AP") if occurrence.time else ""
         text = f"{time_text}\n{occurrence.title}" if time_text else occurrence.title
         if marker:
@@ -36,7 +37,7 @@ class EventLabel(QLabel):
             self.setFixedSize(24, 24)
             self.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.setStyleSheet(f"color: {color}; background: #141916; font-size: 18px; padding: 0; border-radius: 3px;")
-        details = " • ".join(part for part in (occurrence.title, occurrence.kind, time_text) if part)
+        details = " • ".join(part for part in (occurrence.title, category[1] if category else occurrence.kind, time_text) if part)
         self.setToolTip(f"{details}\nClick to open. Drag to another date to move.")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -95,6 +96,26 @@ class EventRow(QWidget):
         row.addWidget(EventLabel(occurrence, on_click or (lambda: host.edit_event(occurrence)), marker), 1)
 
 
+def add_event_rows(host, layout, occurrences):
+    """Optional group policy keeps the original in-memory dashboard unchanged."""
+    groups = getattr(host, "event_groups", None)
+    if groups is None:
+        for occurrence in occurrences:
+            layout.addWidget(EventRow(host, occurrence))
+        return
+    for key, heading, description in groups:
+        matches = [o for o in occurrences if o.event.urgency == key]
+        if not matches:
+            continue
+        title = QLabel(heading)
+        title.setObjectName("eventGroupHeading")
+        title.setWordWrap(True)
+        title.setToolTip(description)
+        layout.addWidget(title)
+        for occurrence in matches:
+            layout.addWidget(EventRow(host, occurrence))
+
+
 class DayCell(QFrame):
     def __init__(self, host, day, occurrences, month=False, outside=False):
         super().__init__()
@@ -127,8 +148,7 @@ class DayCell(QFrame):
             markers.setColumnStretch(3, 1)
             events.addLayout(markers)
         else:
-            for occurrence in occurrences:
-                events.addWidget(EventRow(host, occurrence))
+            add_event_rows(host, events, occurrences)
         if not occurrences and not month:
             empty = QLabel("No events")
             empty.setObjectName("muted")

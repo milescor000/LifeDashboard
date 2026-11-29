@@ -6,21 +6,24 @@ import sqlite3
 import sys
 
 from PySide6.QtCore import QDate, Qt, QTime, QTimer
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QColor, QFont, QPalette, QBrush
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
     QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
-    QPushButton, QScrollArea, QTimeEdit, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QStyledItemDelegate, QTimeEdit, QVBoxLayout, QWidget,
 )
 
 from .calendar_store import CATEGORIES, CalendarData, CalendarEntry, CalendarStore, StoreError, database_path
-from .calendar_ui import CalendarBoard, EventRow
+from .calendar_ui import CalendarBoard, add_event_rows
+from .calendar_policy import DAY_GROUPS, default_urgency
 from .state import OccurrenceOverride
 
 STYLE = """
 QWidget { background: #090b0a; color: #f5f5f5; font-family: monospace; font-size: 14px; }
 QLabel#heading { color: #8cf0ad; font-size: 24px; font-weight: bold; }
 QLabel#muted { color: #a7b6ac; }
+QLabel#eventGroupHeading { color: #bdcebf; font-size: 12px; border-top: 1px solid #3c5142; padding-top: 7px; }
+QComboBox QAbstractItemView { background: #101811; selection-background-color: #26432e; outline: none; }
 QFrame#dayCell { border: 1px solid #35483b; border-radius: 4px; }
 QFrame#todayCell { border: 1px solid #8cf0ad; border-radius: 4px; }
 QPushButton { background: #17251c; border: 1px solid #486f53; border-radius: 4px; padding: 8px 10px; }
@@ -60,6 +63,17 @@ def date_edit(day):
     return widget
 
 
+class EventTypeDelegate(QStyledItemDelegate):
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        brush = index.data(Qt.ItemDataRole.ForegroundRole)
+        if brush is not None:
+            color = brush.color() if isinstance(brush, QBrush) else brush
+            option.palette.setColor(QPalette.ColorRole.Text, color)
+            option.palette.setColor(QPalette.ColorRole.HighlightedText, color)
+            option.palette.setColor(QPalette.ColorRole.Highlight, QColor("#26432e"))
+
+
 class EntryEditor(QDialog):
     def __init__(self, host, day, occurrence=None):
         super().__init__(host)
@@ -76,7 +90,15 @@ class EntryEditor(QDialog):
         self.kind = QComboBox()
         for key, (group, name, _, _) in CATEGORIES.items():
             self.kind.addItem(f"{group} / {name}", key)
+            self.kind.setItemData(self.kind.count() - 1, QBrush(QColor(CATEGORIES[key][2])), Qt.ItemDataRole.ForegroundRole)
+        self.kind.setItemDelegate(EventTypeDelegate(self.kind))
         self.kind.setCurrentIndex(self.kind.findData(entry.kind))
+        self.urgency = QComboBox()
+        self.urgency.setAccessibleName("Event day group")
+        for key, _, description in DAY_GROUPS:
+            self.urgency.addItem(description, key)
+        self.urgency.setCurrentIndex(self.urgency.findData(entry.urgency))
+        self.previous_kind = entry.kind
         self.kind.setEnabled(not (occurrence and entry.recurring))
         self.start = date_edit(occurrence.day if occurrence and entry.recurring else entry.start)
         self.end = date_edit(entry.end)
@@ -90,7 +112,8 @@ class EntryEditor(QDialog):
         self.time.setEnabled(bool(value))
         self.timed.toggled.connect(self.time.setEnabled)
         form.addRow("Title", self.title)
-        form.addRow("Category", self.kind)
+        form.addRow("Event type", self.kind)
+        form.addRow("Day group", self.urgency)
         form.addRow(self.start_label, self.start)
         form.addRow(self.end_label, self.end)
         form.addRow(self.timed, self.time)
@@ -119,17 +142,23 @@ class EntryEditor(QDialog):
 
     def update_fields(self):
         kind = self.kind.currentData()
-        ranged = kind in ("Test", "Multi-day")
+        color = CATEGORIES[kind][2]
+        self.kind.setStyleSheet(f"QComboBox {{ color: {color}; }}")
+        if kind != self.previous_kind:
+            if self.urgency.currentData() == default_urgency(self.previous_kind):
+                self.urgency.setCurrentIndex(self.urgency.findData(default_urgency(kind)))
+            self.previous_kind = kind
+        ranged = kind == "Multi-day"
         self.form.setRowVisible(self.end, ranged)
         if not ranged:
             self.end.setDate(self.start.date())
-        self.start_label.setText("Opens" if kind == "Test" else "Due date" if kind in ("Homework", "Project")
+        self.start_label.setText("Date" if kind == "ExamProject" else "Due date" if kind == "Homework"
                                  else "Planned work day" if kind == "To-do" else "Occurrence date" if self.occurrence and self.entry.recurring else "Start date" if ranged else "Date")
-        self.end_label.setText("Closes" if kind == "Test" else "Through")
+        self.end_label.setText("Through")
         if self.occurrence and self.entry.recurring:
-            text = "Title changes apply to the series. Moving this date affects only this occurrence. Category and color remain fixed."
-        elif kind == "Test":
-            text = "Shown on every date from opening through closing, inclusive."
+            text = "Title and day-group changes apply to the series. Moving this date affects only this occurrence. Category and color remain fixed."
+        elif kind == "ExamProject":
+            text = "Single-date red entry. Create separate entries for an exam’s opening and closing dates."
         elif kind == "Multi-day":
             text = "Shown in gray on every date in the inclusive range."
         elif CATEGORIES[kind][3]:
@@ -144,6 +173,7 @@ class EntryEditor(QDialog):
     def candidate(self):
         entry = deepcopy(self.entry)
         entry.title = self.title.text().strip()
+        entry.urgency = self.urgency.currentData()
         time = self.time.time().toString("HH:mm") if self.timed.isChecked() else ""
         if self.occurrence and entry.recurring:
             original = self.occurrence.original
@@ -162,7 +192,7 @@ class EntryEditor(QDialog):
         else:
             entry.kind = self.kind.currentData()
             entry.start = self.start.date().toPython()
-            entry.end = self.end.date().toPython()
+            entry.end = self.end.date().toPython() if entry.kind == "Multi-day" else entry.start
             entry.time = time
         return entry
 
@@ -208,8 +238,7 @@ class DayEntries(QDialog):
                 item.widget().hide()
                 item.widget().deleteLater()
         occurrences = self.host.session.occurrences_on(self.day, self.host.event_filter.currentText())
-        for occurrence in occurrences:
-            self.rows.addWidget(EventRow(self.host, occurrence))
+        add_event_rows(self.host, self.rows, occurrences)
         if not occurrences:
             self.rows.addWidget(label("No entries for this date and filter. Add your first entry below.", True))
         self.rows.addStretch()
@@ -217,6 +246,7 @@ class DayEntries(QDialog):
 
 class CalendarWindow(QMainWindow):
     date_action_hint = "Create a new entry with this date preselected"
+    event_groups = DAY_GROUPS
 
     def __init__(self, store):
         super().__init__()
