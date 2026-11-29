@@ -104,7 +104,7 @@ def add_event_rows(host, layout, occurrences):
             layout.addWidget(EventRow(host, occurrence))
         return
     for key, heading, description in groups:
-        matches = [o for o in occurrences if o.event.urgency == key]
+        matches = [o for o in occurrences if o.event.day_group == key]
         if not matches:
             continue
         title = QLabel(heading)
