@@ -2,15 +2,137 @@
 
 A Python-based laptop dashboard for keeping habits, calendar events, and important personal information easy to see and update.
 
-**Project status:** Planning
+## Calendar-only prototype on `feature/calendar-prototype`
+
+This branch adds an independent **Calendar-only** PySide6 / Qt Widgets launcher
+with local SQLite storage. It does not open or implement the other tabs. The
+original multi-tab in-memory prototype and its files remain available below.
+The requirements, decisions, and roadmap documents are unchanged. In this
+isolated calendar, tests span every date from opening through closing, as
+requested for this branch; the older endpoint-only behavior is unchanged in
+the original multi-tab app.
+
+### Run the Calendar prototype
+
+Extract/open the folder containing `pyproject.toml` in VS Code. On Windows
+PowerShell, run each line separately:
+
+```powershell
+py -m venv "$env:USERPROFILE\ld-venv"
+& "$env:USERPROFILE\ld-venv\Scripts\python.exe" -m pip install -e .
+& "$env:USERPROFILE\ld-venv\Scripts\python.exe" -m life_dashboard.calendar_app
+```
+
+On macOS / Linux:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m life_dashboard.calendar_app
+```
+
+`life-calendar` also works with the virtual environment activated. Python 3.10+
+and a graphical desktop are required. This is a different launcher from
+`python -m life_dashboard`, which still opens the original multi-tab prototype.
+
+### Try the Calendar independently
+
+1. First use starts empty. Subsequent runs reopen your saved calendar. Week
+   opens Sunday–Saturday; switch to Month or navigate with Previous/Today/Next.
+2. Click a date in either view: a new entry opens with that date preselected.
+   Select School or Life categories and optionally include a time. Untimed
+   labels show only the title. Canceling a form writes nothing.
+3. Add differently colored entries on the same date. All shows both groups;
+   use School/Life to filter. Month has one colored marker per occurrence;
+   click a marker for that date's list, or use View date. Crowded dates scroll.
+4. Click a Week event or a selected-day event label to edit its title, time,
+   category (fixed for an existing recurring series), and date/range. Use the
+   editor's Delete action to remove it. A completion checkbox also removes the
+   active entry/occurrence. Changes save immediately after a successful action.
+5. Add a Test with an open/close range: it appears on all dates in that range.
+   Projects use their due date. A brown scheduled To-do uses its planned work
+   day and is a calendar entry; this launcher has no to-do-management tab.
+6. Weekly/biweekly/monthly Life recurrence, per-occurrence completion/deletion,
+   series deletion, title edits for the series, and one-occurrence/series time
+   edits remain supported. Monthly dates absent from a month are skipped.
+7. Drag an event or Month marker onto another date. A recurring move affects
+   only that occurrence; a ranged Test or gray Multi-day event shifts its full
+   range, preserving duration. The date fields in the editor also let you move
+   across weeks/months.
+8. Close and reopen the Calendar launcher to verify saved entries, edits,
+   deletions, and recurring exceptions survive. Replacing the downloaded source
+   folder or switching branches does not relocate or clear the database.
+
+### Stable local database location
+
+The Calendar launcher always uses **LifeDashboard/calendar.sqlite3** under the
+operating system's per-user data directory, independent of the branch, source
+folder, working directory, virtual environment, and Qt application title:
+
+| OS | Location |
+|---|---|
+| Windows | `%LOCALAPPDATA%\LifeDashboard\calendar.sqlite3` (normally `C:\Users\<you>\AppData\Local\LifeDashboard\calendar.sqlite3`) |
+| macOS | `~/Library/Application Support/LifeDashboard/calendar.sqlite3` |
+| Linux | `$XDG_DATA_HOME/LifeDashboard/calendar.sqlite3`, or `~/.local/share/LifeDashboard/calendar.sqlite3` when XDG_DATA_HOME is unset/relative |
+
+Use **Database location** in the window, or print the exact path without
+creating/opening the database:
+
+```powershell
+& "$env:USERPROFILE\ld-venv\Scripts\python.exe" -m life_dashboard.calendar_app --print-db-path
+```
+
+No populated database, sample personal events, or user records are committed.
+The older in-memory app has no saved events to import automatically. This
+launcher saves only calendar entries; the other prototype's habits, quotes,
+and projects are unaffected. There is no device sync or user export feature.
+
+### Schema and data protection
+
+- `PRAGMA user_version` tracks the SQLite schema. Version 1 creates
+  `calendar_events` (stable ID, title, category key, inclusive dates, optional
+  time, revision, and timestamps). Version 2 adds `calendar_exclusions` and
+  `calendar_overrides` for recurring occurrences, plus a date index. Child rows
+  refer to the event ID with foreign keys.
+- Migrations run in a transaction. Every upgrade of an already versioned
+  database first makes a SQLite-consistent backup beside the database, named
+  `calendar.before-v<old>-to-v<new>-<timestamp>-<suffix>.sqlite3`. Backup failure
+  aborts the upgrade. A failed migration rolls back; the old file is not reset.
+- Newer/unknown schema versions and unrecognized unversioned databases are
+  refused with an error instead of being overwritten. Category keys and the
+  database filename are stable identifiers for future migrations.
+- Entry changes and their recurring exceptions commit together; only the
+  affected entry is changed. Revision checks refuse stale saves/deletes from
+  another open window, and unrelated entries are preserved. Use Reload after
+  closing a stale editor. Errors are shown rather than pretending a save worked.
+- Automatic migration backups contain private calendar data and stay outside
+  the repository. Do not commit or share the populated database or backups.
+
+### Calendar verification
+
+```sh
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
+```
+
+On a desktop, omit `QT_QPA_PLATFORM=offscreen` and use your installed interpreter.
+Calendar tests use temporary databases, not the real per-user calendar. They
+cover fresh schema creation, reopen/edit/delete, categories and date behavior,
+recurring exceptions, versioned upgrade/backup and failure rollback, newer
+schema rejection, stale-write protection, and calendar-only UI interactions.
+
+## Original multi-tab prototype (in-memory)
+
+The following describes the original launcher, not the persistent Calendar-only
+launcher above. Its behavior has not been expanded for this branch.
 
 ## Planned first version
 
 - Main page with the current date and a live 12-hour clock.
 - Calendar for school and personal events, following the existing color key.
-- Upcoming-events view.
-- Habit tracking for study time and scripture study.
-- Undated to-do list with an option to schedule items on the calendar.
+- Current-week / next-week calendar on the Dashboard.
+- Habit tracking and Week/Month completion grids.
+- Quotes with a daily Dashboard selection, and active project next steps.
+- A dedicated to-do list with priority ordering and calendar scheduling.
 
 See [the requirements](docs/requirements.md) for the current working specification and open questions. See the [roadmap](docs/roadmap.md) for the proposed development sequence.
 
@@ -24,9 +146,120 @@ LifeDashboard/
 │   ├── requirements.md
 │   └── roadmap.md
 └── src/
-    └── life_dashboard/   # Add application code when implementation begins
+    └── life_dashboard/   # Qt Widgets application and session state
 ```
 
 ## Personal data
 
 Keep application code, documentation, database schema, and safe sample data in this repository. Keep the populated personal database on the laptop and out of Git. The `.gitignore` excludes common local databases, virtual environments, and secrets.
+
+## Run the interface prototype
+
+Use Python 3.10 or newer on a computer with a graphical desktop. Extract/open
+the folder containing **pyproject.toml**, README.md, and src. If you downloaded
+a ZIP, make sure you have this refinement branch's version, not an older ZIP.
+
+### Windows PowerShell
+
+Open that project folder in VS Code and choose Terminal → New Terminal.
+Use a short virtual-environment path to avoid Windows path-length errors:
+
+```powershell
+py -m venv "$env:USERPROFILE\ld-venv"
+& "$env:USERPROFILE\ld-venv\Scripts\python.exe" -m pip install -e .
+& "$env:USERPROFILE\ld-venv\Scripts\python.exe" -m life_dashboard
+```
+
+Run each line separately. If you moved the source folder after installing,
+repeat the install command from the new folder. You do not need to activate
+the environment when using these full interpreter paths.
+
+### macOS / Linux
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m life_dashboard
+```
+
+On Linux, Qt may require your distribution's XCB libraries (including
+`libxcb-cursor0` on Debian/Ubuntu). The `life-dashboard` launcher also works
+when your virtual environment is activated.
+
+## Try the refinements manually
+
+1. **Dashboard:** log +50 minutes of focus: goal progress is 50 minutes, not
+   60. Log +10 minutes of break: credited time is now 60 minutes. Review raw
+   focus, logged breaks, earned break credit, and remaining balance separately.
+   Eight focus logs plus eight break logs reach the eight-hour goal. Switch Current week / Next week.
+   The calendar is empty initially; there is no undated task list here.
+2. **Calendar / Week:** click a date, then Add Event. Add two events of different
+   types on the same date to see separate colored labels. An event without a
+   selected time shows only its title. Check one to complete
+   it. Click an event label to open its editor.
+3. **Calendar / Month:** switch to Month. Each event has its own colored marker.
+   Click a date or marker to see the day's list, completion boxes, and Add Event.
+   Crowded dates scroll so no markers are hidden behind a count.
+4. **Dates and movement:** create a Test with separated opening/closing dates;
+   only those endpoints appear. Create a gray Multi-day event; every date in its
+   range appears. Drag a label/marker onto another date. Multi-day ranges shift
+   with duration preserved. The editor's Move to another date option also moves
+   across weeks/months. Moves and deletes in the editor are immediate actions;
+   save title/time changes separately before using them.
+5. **Recurring events:** create a Weekly, Biweekly, or Monthly Life event.
+   Move/check/delete one occurrence and verify the later occurrences remain.
+   Edit its title to update the series. Change its time and choose Only this
+   occurrence or Entire series. Entire-series time changes clear previous time
+   overrides while keeping moved dates. Type/color remain fixed. The editor
+   offers Delete this occurrence and Delete entire series.
+6. **To-dos:** add tasks to the single list, choose Schedule on a task, and find
+   it in brown on both calendars. Use ↑/↓ to change priority. Complete it from
+   the list or a calendar; it disappears from both. The × beside a scheduled
+   date removes that date while keeping the task.
+7. **Habits:** start at 2 of 20. Log Scripture Study here; Study Time links back
+   to Dashboard. Add a done/not-done or daily-quantity habit. At 20 total habits,
+   Add Habit is disabled. Daily habit values reset at local midnight, with
+   earlier logs remaining available only for the current app session.
+8. **Statistics:** compare Week (Sunday–Saturday), Month, and Year. Week/Month
+   grids have a habit row and a cell for every day. Look for ✓ completed,
+   × missed scheduled past days, — not scheduled (before adding a habit),
+   and ○ pending today/future. Hover for dates and totals. Completion percentages
+   use scheduled days through today; credited-hour averages still use all dates
+   in the selected period. The graph counts focus plus logged breaks.
+9. **Quotes:** add a quote and optional author; find it at the top of Dashboard.
+   Add another quote or navigate away and back: today's selection stays stable.
+   Delete the displayed quote to get a replacement; delete all quotes to return
+   to the useful empty state. The choice rotates on local day changes.
+10. **Projects:** add a project and next steps; toggle Active to hide/show its
+    unfinished steps on Dashboard. Edit, complete, reopen, or delete steps in
+    Projects. A Dashboard completion updates Projects as well. Delete a project
+    to remove it and its steps after confirmation. Projects are separate from
+    the red School Project calendar event type.
+
+**All data is temporary.** Closing the app clears events, tasks, quotes,
+projects, added habits, daily quote choices, and logs. Local saving is deferred
+by agreement. No database, persistent storage, sync, backup, or export is
+included. No saved-data schema or migration is needed: the existing raw focus
+and break fields remain intact, and credited minutes are computed from them.
+
+## Verification
+
+Use the manual walkthrough above for desktop interaction and visual review.
+The repository's unittest checks now cover the current UI and data model:
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+On a headless Linux computer, use the installed environment's interpreter:
+
+```sh
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
+```
+
+Syntax and whitespace checks:
+
+```sh
+python -m compileall -q src/life_dashboard
+git diff --check
+```
