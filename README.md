@@ -7,8 +7,10 @@ A Python-based laptop dashboard for keeping habits, calendar events, and importa
 This branch adds an independent **Calendar-only** PySide6 / Qt Widgets launcher
 with local SQLite storage. It does not open or implement the other tabs. The
 original multi-tab in-memory prototype and its files remain available below.
-The requirements, decisions, and roadmap documents are unchanged. In this
-isolated calendar, tests span every date from opening through closing, as
+The SQLite requirements and schema are documented in [requirements.md](docs/requirements.md),
+the design choices in [decisions.md](docs/decisions.md), and completed/future
+storage work in [roadmap.md](docs/roadmap.md). In this isolated calendar, tests
+span every date from opening through closing, as
 requested for this branch; the older endpoint-only behavior is unchanged in
 the original multi-tab app.
 
