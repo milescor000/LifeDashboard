@@ -10,7 +10,7 @@ requires-python = ">=3.10"
 dependencies = ["PySide6>=6.6,<7"]
 
 [project.gui-scripts]
-life-dashboard = "life_dashboard.app:main"
+life-dashboard = "life_dashboard.habit_app:main"
 life-calendar = "life_dashboard.calendar_app:main"
 
 [tool.setuptools.packages.find]
