@@ -1,7 +1,7 @@
 import unittest
 from datetime import date, timedelta
 
-from life_dashboard.state import Event, Session, days_between, period
+from life_dashboard.state import DailyLog, Event, Session, days_between, period
 
 
 class SessionTests(unittest.TestCase):
@@ -61,6 +61,70 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(period(date(2026, 11, 29), 'Week')[1], date(2026, 12, 5))
         self.assertEqual(len(days_between(*period(date(2028, 2, 10), 'Month'))), 29)
         self.assertEqual(len(days_between(*period(self.today, 'Year'))), 365)
+
+
+class NewBehaviorTests(unittest.TestCase):
+    def test_credit_counts_logged_breaks_without_rewriting_raw_values(self):
+        session = Session()
+        today = date(2026, 11, 28)
+        existing = DailyLog(focused=400, breaks=0, scripture=True)
+        session.logs[today] = existing
+        self.assertEqual((existing.credited, existing.break_credit, existing.balance), (400, 80, 80))
+        for _ in range(8):
+            session.take_break(today)
+        self.assertIs(session.logs[today], existing)
+        self.assertEqual((existing.focused, existing.breaks, existing.credited, existing.balance), (400, 80, 480, 0))
+        self.assertTrue(existing.scripture)
+        self.assertEqual(session.habit_value(session.habits[0], today), 480)
+        session.take_break(today)
+        self.assertEqual((existing.credited, existing.balance), (490, -10))
+
+    def test_habit_status_distinguishes_schedule_and_future(self):
+        session = Session()
+        today = date(2026, 11, 28)
+        session.add_habit('Read', 'quantity', 10, 'pages')
+        habit = session.habits[-1]
+        habit.added = today - timedelta(days=2)
+        self.assertEqual(session.habit_status(habit, today - timedelta(days=3), today), 'not_scheduled')
+        self.assertEqual(session.habit_status(habit, today - timedelta(days=2), today), 'missed')
+        session.set_habit(habit, today - timedelta(days=1), 10)
+        self.assertEqual(session.habit_status(habit, today - timedelta(days=1), today), 'completed')
+        self.assertEqual(session.habit_status(habit, today, today), 'pending')
+        self.assertEqual(session.habit_status(habit, today + timedelta(days=1), today), 'pending')
+
+    def test_quote_stays_selected_after_additions_and_removes_deleted_quote(self):
+        session = Session()
+        today = date(2026, 11, 28)
+        self.assertIsNone(session.quote_of_day(today))
+        with self.assertRaises(ValueError):
+            session.add_quote('   ')
+        first = session.add_quote('Start small.', 'A reminder')
+        self.assertEqual(session.quote_of_day(today), first)
+        second = session.add_quote('Keep going.')
+        self.assertEqual(session.quote_of_day(today), first)
+        session.delete_quote(first)
+        self.assertEqual(session.quote_of_day(today), second)
+        session.delete_quote(second)
+        self.assertIsNone(session.quote_of_day(today))
+
+    def test_project_activation_preserves_steps_and_completion(self):
+        session = Session()
+        with self.assertRaises(ValueError):
+            session.add_project(' ')
+        project = session.add_project('First project')
+        step = session.add_project_step(project, 'Next action')
+        self.assertEqual(session.active_project_steps(), [(project, step)])
+        project.active = False
+        self.assertEqual(session.active_project_steps(), [])
+        self.assertEqual(project.steps, [step])
+        project.active = True
+        step.done = True
+        self.assertEqual(session.active_project_steps(), [])
+        step.done = False
+        self.assertEqual(session.active_project_steps(), [(project, step)])
+        session.delete_project(project)
+        self.assertEqual(session.projects, [])
+        self.assertEqual(session.active_project_steps(), [])
 
 
 if __name__ == '__main__':

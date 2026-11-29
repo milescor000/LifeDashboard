@@ -7,11 +7,12 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
     QDoubleSpinBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
-    QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea,
+    QInputDialog, QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea, QTextEdit,
     QStackedWidget, QTimeEdit, QVBoxLayout, QWidget,
 )
 
 from .calendar_ui import CalendarBoard, EventRow
+from .habit_grid import HabitGrid
 from .state import DailyLog, EVENT_TYPES, Event, Session, days_between, period
 
 STYLE = """
@@ -30,7 +31,7 @@ QPushButton:checked { background: #7eefa5; color: #071109; font-weight: bold; }
 QPushButton:disabled { color: #738279; border-color: #28312b; }
 QPushButton[quiet="true"] { border: none; padding: 5px; text-align: left; }
 QPushButton:focus, QLineEdit:focus, QComboBox:focus { border: 2px solid #7eefa5; }
-QLineEdit, QComboBox, QDateEdit, QTimeEdit, QDoubleSpinBox { background: #131a16; border: 1px solid #395541; border-radius: 4px; padding: 7px; }
+QLineEdit, QTextEdit, QComboBox, QDateEdit, QTimeEdit, QDoubleSpinBox { background: #131a16; border: 1px solid #395541; border-radius: 4px; padding: 7px; }
 QProgressBar { background: #17251c; border: none; border-radius: 3px; min-height: 22px; text-align: center; }
 QProgressBar::chunk { background: #287d43; border-radius: 3px; }
 QCheckBox { spacing: 8px; }
@@ -44,6 +45,7 @@ QToolTip { background: #20392a; color: white; border: 1px solid #7eefa5; padding
 
 def label(text, muted=False):
     widget = QLabel(text)
+    widget.setTextFormat(Qt.TextFormat.PlainText)
     widget.setWordWrap(True)
     if muted:
         widget.setObjectName("muted")
@@ -157,7 +159,7 @@ class StudyChart(QWidget):
         super().__init__()
         self.values = []
         self.setMinimumHeight(220)
-        self.setAccessibleName("Daily focused study hours, with an eight-hour goal line")
+        self.setAccessibleName("Daily credited study hours (focus plus logged breaks), with an eight-hour goal line")
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -181,7 +183,7 @@ class StudyChart(QWidget):
         painter.setPen(QColor("#e5cd79"))
         painter.drawText(rect.left() + 6, goal_y - 5, "8h daily goal")
         painter.setPen(QColor("#9aafa0"))
-        painter.drawText(rect.left(), self.height() - 10, "Daily focused hours • chronological order")
+        painter.drawText(rect.left(), self.height() - 10, "Daily credited hours • focus + logged breaks")
 
 
 class DayDialog(QDialog):
@@ -239,7 +241,7 @@ class MainWindow(QMainWindow):
         side.addSpacing(24)
         self.pages = QStackedWidget()
         self.nav = []
-        for i, name in enumerate(("Dashboard", "Calendar", "Habits", "To-dos", "Statistics")):
+        for i, name in enumerate(("Dashboard", "Calendar", "Habits", "To-dos", "Statistics", "Quotes", "Projects")):
             nav = button(name, lambda checked=False, n=i: self.navigate(n))
             nav.setCheckable(True)
             side.addWidget(nav)
@@ -262,6 +264,8 @@ class MainWindow(QMainWindow):
         self.build_habits()
         self.build_todos()
         self.build_statistics()
+        self.build_quotes()
+        self.build_projects()
         self.navigate(0)
         self.refresh()
         self.timer = QTimer(self)
@@ -292,12 +296,22 @@ class MainWindow(QMainWindow):
 
     def build_dashboard(self):
         layout = self.page("Dashboard", "")
+        quote_box = QGroupBox("Quote of the day")
+        quote_layout = QVBoxLayout(quote_box)
+        self.daily_quote = label("")
+        quote_layout.addWidget(self.daily_quote)
+        quote_link = button("Open Quotes", lambda: self.navigate(5))
+        quote_link.setProperty("quiet", True)
+        quote_layout.addWidget(quote_link, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(quote_box)
         study = QGroupBox("Study Time • today")
         box = QVBoxLayout(study)
         self.study_total = label("")
+        self.study_breakdown = label("", True)
         self.study_progress = QProgressBar()
         self.study_progress.setRange(0, 480)
         box.addWidget(self.study_total)
+        box.addWidget(self.study_breakdown)
         box.addWidget(self.study_progress)
         row = QHBoxLayout()
         row.addWidget(button("+50 min focus", self.log_focus))
@@ -317,6 +331,9 @@ class MainWindow(QMainWindow):
         self.dashboard_board = CalendarBoard(self)
         layout.addWidget(self.dashboard_board, 1)
         layout.addWidget(label("Click a date to add events. Click an event to edit; drag it to another day to move.", True))
+        projects = QGroupBox("Active projects • next steps")
+        self.dashboard_steps = QVBoxLayout(projects)
+        layout.addWidget(projects)
 
     def log_focus(self):
         self.session.focus(date.today())
@@ -597,7 +614,7 @@ class MainWindow(QMainWindow):
             row = QHBoxLayout(box)
             value = self.session.habit_value(habit, date.today())
             if habit.kind == "study":
-                row.addWidget(label(f"{value / 60:.2f} h focused today"), 1)
+                row.addWidget(label(f"{value / 60:.2f} h credited today (focus + logged breaks)"), 1)
                 row.addWidget(button("Open study logger", lambda: self.navigate(0)))
             elif habit.kind == "check":
                 check = QCheckBox("10-minute goal completed" if habit.id == "scripture" else "Completed today")
@@ -628,28 +645,206 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.stats_summary)
         self.chart = StudyChart()
         layout.addWidget(self.chart, 1)
+        self.habit_grid = HabitGrid()
+        layout.addWidget(self.habit_grid)
+        self.grid_legend = label("✓ Completed   × Missed scheduled day   — Not scheduled   ○ Pending today / future", True)
+        layout.addWidget(self.grid_legend)
         self.habit_summary = label("")
         layout.addWidget(self.habit_summary)
-        layout.addWidget(label("Averages include all calendar days in the period, including future days as zero. Added habits count days from their addition date.", True))
+        layout.addWidget(label("Credited hours = focus + logged breaks. Averages include all days in the period. Completion percentages use scheduled days through today; future days remain pending.", True))
 
     def render_statistics(self):
         start, end = period(date.today(), self.stats_range.currentText())
         days = days_between(start, end)
         logs = [self.session.logs.get(day, DailyLog()) for day in days]
-        hours = [log.focused / 60 for log in logs]
+        hours = [log.credited / 60 for log in logs]
         self.stats_summary.setText(f"{start:%b %d} – {end:%b %d, %Y}\n"
-                                   f"Focused: {sum(hours):.2f} h     Daily average: {sum(hours) / len(days):.2f} h")
+                                   f"Credited: {sum(hours):.2f} h     Daily average: {sum(hours) / len(days):.2f} h\n"
+                                   f"Focus: {sum(log.focused for log in logs) / 60:.2f} h     Logged breaks: {sum(log.breaks for log in logs) / 60:.2f} h")
         self.chart.values = hours
         self.chart.update()
+        show_grid = self.stats_range.currentText() in ("Week", "Month")
+        self.habit_grid.setVisible(show_grid)
+        self.grid_legend.setVisible(show_grid)
+        if show_grid:
+            self.habit_grid.render(self.session, start, end)
         summaries = []
         for habit in self.session.habits:
-            scheduled = days if habit.id in ("study", "scripture") else [d for d in days if d >= habit.added]
+            scheduled = [d for d in days if d <= date.today() and self.session.habit_scheduled(habit, d)]
             values = [self.session.habit_value(habit, day) for day in scheduled]
             count = len(values)
             met = sum(v >= habit.goal for v in values)
             average = f" · average {sum(values) / count:.2f} {habit.unit}" if count and habit.kind == "quantity" else ""
             summaries.append(f"{habit.name}: {met}/{count} days completed ({met / count:.0%}){average}" if count else f"{habit.name}: no scheduled days")
         self.habit_summary.setText("\n".join(summaries))
+
+    def build_quotes(self):
+        layout = self.page("Quotes", "Keep favorite quotes here. Today's choice stays the same unless you delete it. Quotes reset on exit for now.")
+        form = QGroupBox("Add a quote")
+        fields = QVBoxLayout(form)
+        self.quote_text = QTextEdit()
+        self.quote_text.setAcceptRichText(False)
+        self.quote_text.setPlaceholderText("Quote text")
+        self.quote_text.setAccessibleName("Quote text")
+        self.quote_text.setMaximumHeight(100)
+        self.quote_author = QLineEdit()
+        self.quote_author.setPlaceholderText("Author / source (optional)")
+        self.quote_author.setAccessibleName("Quote author or source")
+        fields.addWidget(self.quote_text)
+        fields.addWidget(self.quote_author)
+        self.quote_error = label("")
+        self.quote_error.hide()
+        fields.addWidget(self.quote_error)
+        fields.addWidget(button("+ Add quote", self.add_quote))
+        layout.addWidget(form)
+        self.quote_rows = QVBoxLayout()
+        layout.addLayout(self.quote_rows)
+        layout.addStretch()
+
+    def add_quote(self):
+        try:
+            self.session.add_quote(self.quote_text.toPlainText(), self.quote_author.text())
+        except ValueError as exc:
+            self.quote_error.setText(str(exc))
+            self.quote_error.show()
+            return
+        self.quote_text.clear()
+        self.quote_author.clear()
+        self.quote_error.clear()
+        self.quote_error.hide()
+        self.request_refresh()
+
+    def delete_quote(self, quote):
+        self.session.delete_quote(quote)
+        self.request_refresh()
+
+    def render_quotes(self):
+        clear_layout(self.quote_rows)
+        if not self.session.quotes:
+            self.quote_rows.addWidget(label("No quotes yet. Add one above to give your Dashboard a quote of the day.", True))
+        for quote in self.session.quotes:
+            box = QGroupBox(quote.author or "Quote")
+            row = QHBoxLayout(box)
+            row.addWidget(label(quote.text), 1)
+            row.addWidget(button("Delete", lambda checked=False, q=quote: self.delete_quote(q)))
+            self.quote_rows.addWidget(box)
+
+    def build_projects(self):
+        layout = self.page("Projects", "Only active projects' unfinished next steps appear on Dashboard. Projects reset on exit for now.")
+        row = QHBoxLayout()
+        self.project_entry = QLineEdit()
+        self.project_entry.setPlaceholderText("New project name")
+        self.project_entry.setAccessibleName("New project name")
+        self.project_entry.returnPressed.connect(self.add_project)
+        row.addWidget(self.project_entry)
+        row.addWidget(button("+ Add project", self.add_project))
+        layout.addLayout(row)
+        self.project_error = label("")
+        self.project_error.hide()
+        layout.addWidget(self.project_error)
+        self.project_rows = QVBoxLayout()
+        self.project_rows.setSpacing(14)
+        layout.addLayout(self.project_rows)
+        layout.addStretch()
+
+    def add_project(self):
+        try:
+            self.session.add_project(self.project_entry.text())
+        except ValueError as exc:
+            self.project_error.setText(str(exc))
+            self.project_error.show()
+            return
+        self.project_entry.clear()
+        self.project_error.clear()
+        self.project_error.hide()
+        self.request_refresh()
+
+    def delete_project(self, project):
+        answer = QMessageBox.question(self, "Delete project", f'Delete “{project.title}” and all of its next steps?')
+        if answer == QMessageBox.StandardButton.Yes:
+            self.session.delete_project(project)
+            self.request_refresh()
+
+    def set_project_active(self, project, active):
+        project.active = active
+        self.request_refresh()
+
+    def add_project_step(self, project, entry):
+        if not entry.text().strip():
+            entry.setFocus()
+            return
+        self.session.add_project_step(project, entry.text())
+        entry.clear()
+        self.request_refresh()
+
+    def set_step_done(self, step, done):
+        step.done = done
+        self.request_refresh()
+
+    def edit_project_step(self, step):
+        title, accepted = QInputDialog.getText(self, "Edit next step", "Next step", text=step.title)
+        if accepted and title.strip():
+            step.title = title.strip()
+            self.request_refresh()
+
+    def delete_project_step(self, project, step):
+        project.steps.remove(step)
+        self.request_refresh()
+
+    def render_projects(self):
+        clear_layout(self.project_rows)
+        if not self.session.projects:
+            self.project_rows.addWidget(label("No projects yet. Add a project above, then give it a next step. Active projects will appear on your Dashboard.", True))
+        for project in self.session.projects:
+            box = QGroupBox(project.title)
+            rows = QVBoxLayout(box)
+            toolbar = QHBoxLayout()
+            active = QCheckBox("Active • show next steps on Dashboard")
+            active.setChecked(project.active)
+            active.toggled.connect(lambda checked, p=project: self.set_project_active(p, checked))
+            toolbar.addWidget(active, 1)
+            toolbar.addWidget(button("Delete project…", lambda checked=False, p=project: self.delete_project(p)))
+            rows.addLayout(toolbar)
+            for step in project.steps:
+                line = QHBoxLayout()
+                check = QCheckBox()
+                check.setChecked(step.done)
+                check.setAccessibleName(f"Complete {step.title}")
+                check.toggled.connect(lambda checked, s=step: self.set_step_done(s, checked))
+                line.addWidget(check)
+                line.addWidget(label(step.title, muted=step.done), 1)
+                line.addWidget(button("Edit", lambda checked=False, s=step: self.edit_project_step(s)))
+                line.addWidget(button("Delete", lambda checked=False, p=project, s=step: self.delete_project_step(p, s)))
+                rows.addLayout(line)
+            if not project.steps:
+                rows.addWidget(label("No next steps yet. What is the next small action?", True))
+            add = QHBoxLayout()
+            entry = QLineEdit()
+            entry.setPlaceholderText("New next step")
+            entry.setAccessibleName(f"New next step for {project.title}")
+            entry.returnPressed.connect(lambda p=project, e=entry: self.add_project_step(p, e))
+            add.addWidget(entry)
+            add.addWidget(button("+ Add step", lambda checked=False, p=project, e=entry: self.add_project_step(p, e)))
+            rows.addLayout(add)
+            self.project_rows.addWidget(box)
+
+    def render_dashboard_extras(self):
+        quote = self.session.quote_of_day(date.today())
+        self.daily_quote.setText(f'“{quote.text}”' + (f"\n— {quote.author}" if quote.author else "") if quote
+                                else "No quotes yet. Add a favorite in Quotes to see your daily quote here.")
+        clear_layout(self.dashboard_steps)
+        steps = self.session.active_project_steps()
+        for project, step in steps:
+            check = QCheckBox()
+            check.setAccessibleName(f"Complete {project.title}: {step.title}")
+            check.toggled.connect(lambda checked, s=step: self.set_step_done(s, checked))
+            row = QHBoxLayout()
+            row.addWidget(check)
+            row.addWidget(label(f"{project.title} / {step.title}"), 1)
+            self.dashboard_steps.addLayout(row)
+        if not steps:
+            self.dashboard_steps.addWidget(label("No next steps from active projects. Add a project and a next step, or activate an existing project.", True))
+        self.dashboard_steps.addWidget(button("Open Projects", lambda: self.navigate(6)), 0, Qt.AlignmentFlag.AlignLeft)
 
     def tick(self):
         now = datetime.now()
@@ -667,16 +862,20 @@ class MainWindow(QMainWindow):
     def refresh(self):
         self.refresh_pending = False
         log = self.session.log(date.today())
-        self.study_total.setText(f"{log.focused // 60}h {log.focused % 60:02}m focused / 8h goal")
-        self.study_progress.setValue(min(log.focused, 480))
-        self.study_progress.setFormat(f"{log.focused / 480:.0%} of daily goal")
+        self.study_total.setText(f"{log.credited // 60}h {log.credited % 60:02}m credited / 8h goal")
+        self.study_breakdown.setText(f"Focus: {log.focused} min   •   Logged breaks: {log.breaks} min   •   Break credit earned: {log.break_credit} min")
+        self.study_progress.setValue(min(log.credited, 480))
+        self.study_progress.setFormat(f"{log.credited / 480:.0%} of daily goal")
         self.break_balance.setText(f"Break balance: {log.balance:+d} min")
-        self.break_balance.setToolTip(f"{log.breaks} minutes taken. Each focus log earns 10 minutes; balance resets daily and may be negative.")
+        self.break_balance.setToolTip(f"{log.breaks} minutes taken. Each focus log earns 10 minutes; unused credit does not count toward the goal. Balance resets daily and may be negative.")
         self.render_dashboard()
         self.render_calendar()
         self.render_todos()
         self.render_habits()
         self.render_statistics()
+        self.render_quotes()
+        self.render_projects()
+        self.render_dashboard_extras()
         for dialog in self.day_dialogs:
             dialog.render()
 

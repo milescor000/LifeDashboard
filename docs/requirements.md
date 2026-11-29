@@ -5,18 +5,23 @@ phase is a runnable PySide6 / Qt Widgets UI prototype with in-memory data only.
 
 ## Interface and navigation
 
-- Keep Dashboard, Calendar, Habits, To-dos, and Statistics in the sidebar.
+- Keep Dashboard, Calendar, Habits, To-dos, Statistics, Quotes, and Projects in the sidebar.
 - Use a black background, white text, green accents, and a readable monospaced,
   retro-computer style. Prefer clear labels, generous spacing, and few borders
   over dense terminal decorations.
 - Show the live local date and a 12-hour clock with AM/PM.
 - Calendar and to-do state starts empty. Begin with Study Time and Scripture
-  Study as the only added habits. Reset all data on exit.
+  Study as the only added habits. Start Quotes and Projects empty as well.
+  Reset all data on exit.
 
 ## Dashboard
 
-- Place today's Study Time logger first: numeric focused time, progress toward
-  eight hours, focus/break buttons, and separate break balance.
+- Show a quote of the day at the top, with an actionable empty state linking to
+  Quotes when there are none.
+- Place today's Study Time logger below the quote: credited goal time (focus
+  plus logged breaks), progress toward eight hours, and focus/break buttons.
+  Distinguish focused minutes, logged break minutes, total break credit earned,
+  credited minutes toward the goal, and remaining break balance.
 - Make the week calendar the main focus after the study logger. Reuse the
   Calendar tab's Sunday–Saturday layout, event colors, completion controls,
   editing, and drag/drop interactions.
@@ -30,7 +35,8 @@ phase is a runnable PySide6 / Qt Widgets UI prototype with in-memory data only.
 - Open in Week view, with Month view available. Weeks run Sunday–Saturday.
 - Allow previous/next navigation and Today in the Calendar tab.
 - Show School and Life together by default, with filters for either group.
-- Date-only events are the default; allow an optional time.
+- Date-only events are the default; allow an optional time. With no selected
+  time, show only the event title; omit any “all day” label, including tooltips.
 - Show each Week event as a separate colored label with a completion checkbox.
   Multiple event colors must remain visible on the same date.
 - Show a separate colored marker for every event in Month view. Keep all
@@ -103,7 +109,7 @@ Homework titles support free text such as `HT - HW 293031`.
 - Enforce a maximum of 20 total habits, including both defaults. Reject empty
   or duplicate names and disable Add Habit at the limit.
 - Study Time logging stays on Dashboard. Its Habits entry shows today's total
-  and links back to the Dashboard logger.
+  (credited focus plus logged breaks) and links back to the Dashboard logger.
 - Other habits are logged on Habits. Support daily done/not-done habits and
   daily quantity totals with a positive goal and an optional unit.
 - New habit names, goals, and daily logs are in-memory only. Added habits are
@@ -112,14 +118,19 @@ Homework titles support free text such as `HT - HW 293031`.
 
 ### Study Time and breaks
 
-- Daily goal: eight hours of focused study, excluding breaks.
+- Daily goal: eight hours of logged focus plus logged break time. Each logged
+  ten-minute break counts even if the break balance is negative. Earned but
+  unused break credit does not count toward the goal.
+- Retain raw focused and break minutes separately; derive credited goal time as
+  their sum, preserving existing logs without rewriting them.
 - Manual +50 minute focus button: add 50 focused minutes and earn 10 minutes
   of break credit. No built-in session timer; timing happens on the watch.
 - Manual +10 minute break button: record 10 break minutes; repeat for longer
   breaks. Breaks may be logged before earning credit, so balance may be negative.
 - Reset daily break credit/balance and today's counters at local midnight.
   Keep prior daily logs only while this app session remains open.
-- Monthly study averages use all calendar days, including unlogged days as zero.
+- Monthly credited-hour averages use all calendar days, including unlogged
+  days as zero. Statistics also show separate focus and logged-break totals.
 
 ### Scripture Study
 
@@ -128,13 +139,50 @@ Daily 10-minute goal, tracked as done/not done on Habits.
 ## Statistics
 
 - Offer Week, Month, and Year; weeks mean Sunday–Saturday.
-- Show a daily focused-hours graph, an eight-hour goal line, and an
-  average-hours summary. Show completion measures for each added habit and
-  average quantities for quantity habits.
-- Use each habit's scheduled days as the completion denominator; missed days
-  count as incomplete. Both defaults are daily. For this prototype, selected
-  periods include future days as zero; added habits count only days on or
-  after addition. State this in the interface.
+- Show a daily credited-hours graph (focus + logged breaks), an eight-hour goal
+  line, and an average-hours summary. Keep focus and logged-break totals
+  distinguishable. Unused earned break credit never enters these totals.
+- Week and Month include a grid with one row per added habit and one column per
+  day. Keep habit names fixed while scrolling across Month dates.
+- Label cells with symbols as well as colors: completed (✓), missed scheduled
+  past day (×), not scheduled (—), and pending today/future (○). Tooltips provide
+  the habit, full date, status, and value/goal where scheduled.
+- Retain the existing daily schedules: defaults are scheduled every day in the
+  selected period; added habits start on their addition date. Earlier dates are
+  not scheduled for added habits. Custom weekday schedules remain deferred.
+- Completion percentages use scheduled days through today, with missed days
+  incomplete; pending future days are excluded from completion denominators.
+  Current unfinished days are pending, not missed. Average credited hours
+  still use all days in the selected period. Explain both rules in the UI.
+- Show completion measures for every habit and average quantities for quantity
+  habits. Year keeps the chart and summaries without a daily habit grid.
+
+## Quotes
+
+- Add a Quotes sidebar section to view, add, and delete quotes. Require text;
+  author/source is optional. Treat user-entered quotes as plain text.
+- Start with no quotes and provide useful empty states in Quotes and Dashboard.
+- Select the Dashboard quote from the user's quotes and keep the selection
+  stable for the local day within this app session, including after additions
+  or navigation. Rotate when the local day changes. If the selected quote is
+  explicitly deleted, replace it from the remaining quotes, or show the empty
+  state if none remain. Do not display a deleted quote.
+- Quotes and the daily choice are in-memory only until local saving is added.
+
+## Projects
+
+- Add a Projects sidebar section to add/delete projects and toggle each project
+  active/inactive. Confirm deleting a project and its next steps.
+- Manage next steps within each project: add, edit text, delete, complete, and
+  reopen. New projects are active by default; reject blank project/step titles.
+- Show only unfinished steps from active projects on Dashboard, below its week
+  calendar. Completing a Dashboard step updates Projects too. Inactive projects
+  retain all their steps but do not contribute Dashboard items.
+- Provide useful empty states for no projects, no next steps within a project,
+  and no unfinished steps from active projects on Dashboard.
+- These projects are independent of the calendar's red School Project events;
+  there is no implicit scheduling or creation of calendar entries.
+- Projects, activation, steps, and completion are in-memory only for now.
 
 ## Data scope and later work
 

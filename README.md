@@ -9,7 +9,8 @@ A Python-based laptop dashboard for keeping habits, calendar events, and importa
 - Main page with the current date and a live 12-hour clock.
 - Calendar for school and personal events, following the existing color key.
 - Current-week / next-week calendar on the Dashboard.
-- Habit tracking for study time and scripture study.
+- Habit tracking and Week/Month completion grids.
+- Quotes with a daily Dashboard selection, and active project next steps.
 - A dedicated to-do list with priority ordering and calendar scheduling.
 
 See [the requirements](docs/requirements.md) for the current working specification and open questions. See the [roadmap](docs/roadmap.md) for the proposed development sequence.
@@ -66,11 +67,14 @@ when your virtual environment is activated.
 
 ## Try the refinements manually
 
-1. **Dashboard:** log +50 minutes of focus and +10 minutes of break. Review the
-   break balance and eight-hour progress bar. Switch Current week / Next week.
+1. **Dashboard:** log +50 minutes of focus: goal progress is 50 minutes, not
+   60. Log +10 minutes of break: credited time is now 60 minutes. Review raw
+   focus, logged breaks, earned break credit, and remaining balance separately.
+   Eight focus logs plus eight break logs reach the eight-hour goal. Switch Current week / Next week.
    The calendar is empty initially; there is no undated task list here.
 2. **Calendar / Week:** click a date, then Add Event. Add two events of different
-   types on the same date to see separate colored labels. Check one to complete
+   types on the same date to see separate colored labels. An event without a
+   selected time shows only its title. Check one to complete
    it. Click an event label to open its editor.
 3. **Calendar / Month:** switch to Month. Each event has its own colored marker.
    Click a date or marker to see the day's list, completion boxes, and Add Event.
@@ -95,11 +99,46 @@ when your virtual environment is activated.
    to Dashboard. Add a done/not-done or daily-quantity habit. At 20 total habits,
    Add Habit is disabled. Daily habit values reset at local midnight, with
    earlier logs remaining available only for the current app session.
-8. **Statistics:** compare Week (Sunday–Saturday), Month, and Year. Averages and
-   completion include every day in the selected period, including future days
-   as zero. Newly added habits count only days from their addition date.
+8. **Statistics:** compare Week (Sunday–Saturday), Month, and Year. Week/Month
+   grids have a habit row and a cell for every day. Look for ✓ completed,
+   × missed scheduled past days, — not scheduled (before adding a habit),
+   and ○ pending today/future. Hover for dates and totals. Completion percentages
+   use scheduled days through today; credited-hour averages still use all dates
+   in the selected period. The graph counts focus plus logged breaks.
+9. **Quotes:** add a quote and optional author; find it at the top of Dashboard.
+   Add another quote or navigate away and back: today's selection stays stable.
+   Delete the displayed quote to get a replacement; delete all quotes to return
+   to the useful empty state. The choice rotates on local day changes.
+10. **Projects:** add a project and next steps; toggle Active to hide/show its
+    unfinished steps on Dashboard. Edit, complete, reopen, or delete steps in
+    Projects. A Dashboard completion updates Projects as well. Delete a project
+    to remove it and its steps after confirmation. Projects are separate from
+    the red School Project calendar event type.
 
-**All data is temporary.** Closing the app clears events, tasks, added habits,
-and logs. No database, persistent storage, sync, backup, or export is included.
-The legacy automated UI tests describe the older interface and have not been
-updated for this revision. Use the manual walkthrough above for these refinements.
+**All data is temporary.** Closing the app clears events, tasks, quotes,
+projects, added habits, daily quote choices, and logs. Local saving is deferred
+by agreement. No database, persistent storage, sync, backup, or export is
+included. No saved-data schema or migration is needed: the existing raw focus
+and break fields remain intact, and credited minutes are computed from them.
+
+## Verification
+
+Use the manual walkthrough above for desktop interaction and visual review.
+The repository's unittest checks now cover the current UI and data model:
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+On a headless Linux computer, use the installed environment's interpreter:
+
+```sh
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
+```
+
+Syntax and whitespace checks:
+
+```sh
+python -m compileall -q src/life_dashboard
+git diff --check
+```

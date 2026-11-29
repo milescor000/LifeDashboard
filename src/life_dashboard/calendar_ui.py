@@ -23,8 +23,8 @@ class EventLabel(QLabel):
         self.origin = QPoint()
         self.dragging = False
         color = EVENT_TYPES[occurrence.kind][2]
-        time_text = QTime.fromString(occurrence.time, "HH:mm").toString("h:mm AP") if occurrence.time else "All day"
-        text = f"{time_text}\n{occurrence.title}"
+        time_text = QTime.fromString(occurrence.time, "HH:mm").toString("h:mm AP") if occurrence.time else ""
+        text = f"{time_text}\n{occurrence.title}" if time_text else occurrence.title
         if marker:
             text = "●"
         self.setText(text)
@@ -35,10 +35,11 @@ class EventLabel(QLabel):
             self.setFixedSize(24, 24)
             self.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.setStyleSheet(f"color: {color}; background: #141916; font-size: 18px; padding: 0; border-radius: 3px;")
-        self.setToolTip(f"{occurrence.title} • {occurrence.kind} • {time_text}\nClick to open. Drag to another date to move.")
+        details = " • ".join(part for part in (occurrence.title, occurrence.kind, time_text) if part)
+        self.setToolTip(f"{details}\nClick to open. Drag to another date to move.")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName(f"{occurrence.title}, {occurrence.kind}, {time_text}. Enter to open; drag to move.")
+        self.setAccessibleName(f"{details}. Enter to open; drag to move.")
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:

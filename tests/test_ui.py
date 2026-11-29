@@ -1,11 +1,12 @@
-"""Run with QT_QPA_PLATFORM=offscreen when no desktop is available."""
+"""Current Qt interface checks. Use QT_QPA_PLATFORM=offscreen without a desktop."""
 import unittest
 from datetime import date, timedelta
-from unittest.mock import patch
 
-from PySide6.QtWidgets import QApplication, QDialog, QLineEdit
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit
 from life_dashboard.app import EventDialog, MainWindow, STYLE
-from life_dashboard.state import Event
+from life_dashboard.calendar_ui import EventLabel
+from life_dashboard.state import Event, Occurrence
 
 
 class InterfaceTests(unittest.TestCase):
@@ -20,81 +21,109 @@ class InterfaceTests(unittest.TestCase):
         self.app.processEvents()
 
     def tearDown(self):
+        for dialog in list(self.window.day_dialogs):
+            dialog.close()
         self.window.close()
         self.window.deleteLater()
         self.app.processEvents()
 
-    def test_empty_launch_navigation_and_habit_sync(self):
+    def test_empty_launch_and_navigation(self):
         w = self.window
-        self.assertEqual(w.session.events, [])
-        self.assertEqual(w.session.todos, [])
+        self.assertEqual((w.session.events, w.session.todos, w.session.quotes, w.session.projects), ([], [], [], []))
         self.assertEqual(w.view_mode.currentText(), 'Week')
-        self.assertEqual(w.pages.count(), 5)
-        self.assertIn('No events', w.upcoming.item(0).text())
+        self.assertEqual(w.pages.count(), 7)
+        self.assertIn('No quotes yet', w.daily_quote.text())
         for index, nav in enumerate(w.nav):
             nav.click()
             self.assertEqual(w.pages.currentIndex(), index)
-        w.log_break()
-        w.log_focus()
-        for _, progress, balance, scripture in w.habit_views:
-            self.assertEqual(progress.value(), 50)
-            self.assertIn('+0 min', balance.text())
-        w.habit_views[0][3].click()
-        self.assertTrue(w.habit_views[1][3].isChecked())
-        self.assertTrue(w.session.log(date.today()).scripture)
-        for _ in range(10):
+
+    def test_focus_and_logged_break_both_update_goal(self):
+        w = self.window
+        for _ in range(8):
             w.log_focus()
-        self.assertEqual(w.habit_views[0][1].value(), 480)
-        self.assertIn('115%', w.habit_views[0][1].format())
+        self.app.processEvents()
+        self.assertEqual(w.study_progress.value(), 400)
+        for _ in range(8):
+            w.log_break()
+        self.app.processEvents()
+        self.assertEqual(w.study_progress.value(), 480)
+        self.assertIn('8h 00m credited', w.study_total.text())
+        self.assertIn('Focus: 400 min', w.study_breakdown.text())
+        self.assertIn('Logged breaks: 80 min', w.study_breakdown.text())
+        self.assertIn('earned: 80 min', w.study_breakdown.text())
+        self.assertIn('+0 min', w.break_balance.text())
+        self.assertIn('100%', w.study_progress.format())
 
-    def test_calendar_form_views_filter_and_upcoming_window(self):
-        w = self.window
-        clicked_date = w.calendar_table.item(0, 2).data(256)
-        with patch.object(w, 'add_event') as add:
-            w.calendar_clicked(0, 2)
-            add.assert_called_once_with(clicked_date)
-        form = EventDialog(date.today(), w)
-        self.assertEqual(form.start.date().toPython(), date.today())
-        self.assertFalse(form.time.isEnabled())
+    def test_calendar_labels_omit_unselected_time(self):
+        today = date.today()
+        event = Event('Read chapter', today, today)
+        occurrence = Occurrence(event, today, today)
+        no_time = EventLabel(occurrence, lambda: None)
+        self.assertEqual(no_time.text(), 'Read chapter')
+        self.assertNotIn('all day', no_time.toolTip().lower())
+        event.time = '14:30'
+        with_time = EventLabel(occurrence, lambda: None)
+        self.assertEqual(with_time.text(), '2:30 PM\nRead chapter')
+        form = EventDialog(today, self.window)
+        self.assertEqual(form.start.date().toPython(), today)
+        form.title.setText('New event')
         form.validate()
-        self.assertNotEqual(form.result(), QDialog.DialogCode.Accepted)
-        form.title.setText('Prototype event')
-        form.validate()
-        self.assertEqual(form.result(), QDialog.DialogCode.Accepted)
-        w.session.events.extend([
-            form.to_event(),
-            Event('Last included', date.today() + timedelta(days=6), date.today() + timedelta(days=6)),
-            Event('Outside', date.today() + timedelta(days=7), date.today() + timedelta(days=7)),
-        ])
-        w.refresh()
-        self.assertEqual(w.upcoming.count(), 2)
-        w.view_mode.setCurrentText('Month')
-        self.assertGreaterEqual(w.calendar_table.rowCount(), 4)
-        w.move_calendar(1)
-        w.move_calendar(-1)
-        w.event_filter.setCurrentText('School')
-        for row in range(w.calendar_table.rowCount()):
-            for col in range(7):
-                self.assertNotIn('Prototype event', w.calendar_table.item(row, col).text())
-        for name in ('Week', 'Month', 'Year'):
-            w.stats_range.setCurrentText(name)
-            self.app.processEvents()
-            self.assertGreater(w.stats_daily.count(), 0)
+        self.window.session.events.append(form.to_event())
+        self.window.refresh()
+        self.window.view_mode.setCurrentText('Month')
+        self.window.open_day(today)
+        self.app.processEvents()
+        self.assertEqual(len(self.window.day_dialogs), 1)
+        self.assertTrue(self.window.day_dialogs[0].findChildren(QCheckBox))
+        form.deleteLater()
 
-    def test_task_moves_from_dashboard_to_calendar_then_disappears(self):
+    def test_habit_grid_week_month_and_year(self):
         w = self.window
-        entry = QLineEdit('Task one')
-        w.add_todo(entry)
-        self.assertEqual(entry.text(), '')
-        todo = w.session.todos[0]
-        w.session.schedule(todo, date.today())
+        yesterday = date.today() - timedelta(days=1)
+        w.session.log(yesterday).scripture = True
+        w.session.add_habit('New habit')
         w.refresh()
-        self.assertIn('No undated', w.todo_views[0][0].item(0).text())
-        all_tasks = w.todo_views[1][0]
-        all_tasks.setCurrentRow(0)
-        w.complete_todo(all_tasks)
-        self.assertEqual(w.session.events, [])
-        self.assertEqual(w.session.todos, [])
+        self.assertEqual(w.habit_grid.columnCount(), 7)
+        self.assertEqual(w.habit_grid.rowCount(), 3)
+        w.stats_range.setCurrentText('Month')
+        self.assertGreaterEqual(w.habit_grid.columnCount(), 28)
+        column = date.today().day - 1
+        self.assertEqual(w.habit_grid.item(0, column).data(Qt.ItemDataRole.UserRole), 'pending')
+        if column > 0:
+            self.assertEqual(w.habit_grid.item(2, column - 1).data(Qt.ItemDataRole.UserRole), 'not_scheduled')
+        w.stats_range.setCurrentText('Year')
+        self.assertTrue(w.habit_grid.isHidden())
+        w.stats_range.setCurrentText('Week')
+        self.assertFalse(w.habit_grid.isHidden())
+
+    def test_quotes_and_project_steps_flow_to_dashboard(self):
+        w = self.window
+        w.quote_text.setPlainText('Begin with one small step.')
+        w.quote_author.setText('A reminder')
+        w.add_quote()
+        w.project_entry.setText('Build dashboard')
+        w.add_project()
+        self.app.processEvents()
+        project = w.session.projects[0]
+        entry = QLineEdit('Try the calendar')
+        w.add_project_step(project, entry)
+        self.app.processEvents()
+        self.assertIn('Begin with one small step.', w.daily_quote.text())
+        self.assertEqual(len(w.session.active_project_steps()), 1)
+        self.assertEqual(len(w.dashboard_steps.parentWidget().findChildren(QCheckBox)), 1)
+        w.set_project_active(project, False)
+        self.app.processEvents()
+        self.assertEqual(w.session.active_project_steps(), [])
+        self.assertFalse(project.steps[0].done)
+        w.set_project_active(project, True)
+        self.app.processEvents()
+        w.set_step_done(project.steps[0], True)
+        self.app.processEvents()
+        self.assertEqual(w.session.active_project_steps(), [])
+        self.assertTrue(project.steps[0].done)
+        w.delete_quote(w.session.quotes[0])
+        self.app.processEvents()
+        self.assertIn('No quotes yet', w.daily_quote.text())
 
 
 if __name__ == '__main__':

@@ -96,14 +96,45 @@ class Todo:
 
 
 @dataclass
+class Quote:
+    text: str
+    author: str = ""
+    id: str = field(default_factory=lambda: uuid4().hex)
+
+
+@dataclass
+class ProjectStep:
+    title: str
+    done: bool = False
+    id: str = field(default_factory=lambda: uuid4().hex)
+
+
+@dataclass
+class Project:
+    title: str
+    active: bool = True
+    steps: list[ProjectStep] = field(default_factory=list)
+    id: str = field(default_factory=lambda: uuid4().hex)
+
+
+@dataclass
 class DailyLog:
     focused: int = 0
     breaks: int = 0
     scripture: bool = False
 
     @property
+    def break_credit(self):
+        return self.focused // 50 * 10
+
+    @property
+    def credited(self):
+        """Minutes actually logged toward the daily goal; unused credit is excluded."""
+        return self.focused + self.breaks
+
+    @property
     def balance(self):
-        return self.focused // 50 * 10 - self.breaks
+        return self.break_credit - self.breaks
 
 
 class Session:
@@ -114,6 +145,9 @@ class Session:
         self.habits = [Habit("Study Time", "study", 480, "minutes", id="study"),
                        Habit("Scripture Study", "check", 1, "10 minutes", id="scripture")]
         self.habit_values = {}
+        self.quotes = []
+        self.projects = []
+        self.daily_quotes = {}
 
     def log(self, day):
         return self.logs.setdefault(day, DailyLog())
@@ -231,7 +265,7 @@ class Session:
         if habit.id == "scripture":
             return float(self.logs.get(day, DailyLog()).scripture)
         if habit.id == "study":
-            return self.logs.get(day, DailyLog()).focused
+            return self.logs.get(day, DailyLog()).credited
         return self.habit_values.get((habit.id, day), 0)
 
     def set_habit(self, habit, day, value):
@@ -239,6 +273,58 @@ class Session:
             self.log(day).scripture = bool(value)
         else:
             self.habit_values[habit.id, day] = value
+
+    def habit_scheduled(self, habit, day):
+        # Defaults retain their existing daily schedule; additions start on their added date.
+        return habit.id in ("study", "scripture") or day >= habit.added
+
+    def habit_status(self, habit, day, today=None):
+        today = today or date.today()
+        if not self.habit_scheduled(habit, day):
+            return "not_scheduled"
+        if self.habit_value(habit, day) >= habit.goal:
+            return "completed"
+        return "missed" if day < today else "pending"
+
+    def add_quote(self, text, author=""):
+        if not text.strip():
+            raise ValueError("Enter a quote first.")
+        quote = Quote(text.strip(), author.strip())
+        self.quotes.append(quote)
+        return quote
+
+    def delete_quote(self, quote):
+        self.quotes.remove(quote)
+
+    def quote_of_day(self, day):
+        if not self.quotes:
+            return None
+        selected = next((q for q in self.quotes if q.id == self.daily_quotes.get(day)), None)
+        if selected is None:
+            selected = self.quotes[day.toordinal() % len(self.quotes)]
+            self.daily_quotes[day] = selected.id
+        return selected
+
+    def add_project(self, title):
+        if not title.strip():
+            raise ValueError("Enter a project name.")
+        project = Project(title.strip())
+        self.projects.append(project)
+        return project
+
+    def delete_project(self, project):
+        self.projects.remove(project)
+
+    def add_project_step(self, project, title):
+        if not title.strip():
+            raise ValueError("Enter a next step.")
+        step = ProjectStep(title.strip())
+        project.steps.append(step)
+        return step
+
+    def active_project_steps(self):
+        return [(project, step) for project in self.projects if project.active
+                for step in project.steps if not step.done]
 
 
 def period(day, name):
