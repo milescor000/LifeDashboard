@@ -16,7 +16,7 @@ from uuid import uuid4
 from .state import Event, Occurrence, OccurrenceOverride
 from .calendar_policy import CATEGORIES, DAY_GROUPS, default_urgency, effective_urgency, occurrence_sort_key
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 def database_path():
@@ -136,6 +136,36 @@ MIGRATIONS = {
             updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
         )""",
     ),
+    5: (
+        """CREATE TABLE habit_definitions (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+            kind TEXT NOT NULL CHECK(kind IN ('study','check','quantity')),
+            goal REAL NOT NULL CHECK(goal > 0),
+            unit TEXT NOT NULL DEFAULT '',
+            archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1)),
+            created_on TEXT NOT NULL,
+            revision INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+            updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+        )""",
+        "CREATE UNIQUE INDEX active_habit_names ON habit_definitions(lower(name)) WHERE archived=0",
+        """INSERT INTO habit_definitions(id,name,kind,goal,unit,created_on)
+           VALUES('study','Study Time','study',480,'minutes',
+               COALESCE((SELECT min(log_date) FROM habit_daily_logs),date('now','localtime'))),
+                 ('scripture','Scripture Study','check',1,'10-minute goal',
+               COALESCE((SELECT min(log_date) FROM habit_daily_logs),date('now','localtime')))""",
+        """CREATE TABLE habit_logs (
+            habit_id TEXT NOT NULL REFERENCES habit_definitions(id),
+            log_date TEXT NOT NULL,
+            value REAL NOT NULL CHECK(value >= 0),
+            revision INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+            updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+            PRIMARY KEY(habit_id,log_date)
+        )""",
+        "CREATE INDEX habit_log_dates ON habit_logs(log_date)",
+    ),
 }
 
 
@@ -180,6 +210,9 @@ class CalendarStore:
             expected["calendar_legacy_entries"] = {"source_id", "snapshot", "close_event_id", "migrated_at"}
         if version >= 4:
             expected["habit_daily_logs"] = {"log_date", "focused_minutes", "break_minutes", "scripture_done", "revision", "created_at", "updated_at"}
+        if version >= 5:
+            expected["habit_definitions"] = {"id", "name", "kind", "goal", "unit", "archived", "created_on", "revision", "created_at", "updated_at"}
+            expected["habit_logs"] = {"habit_id", "log_date", "value", "revision", "created_at", "updated_at"}
         if version:
             for table, columns in expected.items():
                 actual = {row["name"] for row in self.connection.execute(f"PRAGMA table_info({table})")}

@@ -8,7 +8,7 @@ from PySide6.QtCore import QDate, QEvent, QTime, Qt, Signal
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
-    QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+    QLabel, QMainWindow, QMessageBox,
     QProgressBar, QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem,
     QHeaderView, QVBoxLayout, QWidget,
 )
@@ -16,6 +16,9 @@ from PySide6.QtWidgets import (
 from .calendar_app import CalendarWindow, STYLE as CALENDAR_STYLE, button, date_edit, label
 from .calendar_store import CalendarData, StoreError, database_path
 from .habit_store import DailyHabitLog, HabitStore
+from .habit_management import HabitManagement
+from .calendar_ui import CalendarBoard
+from .state import period
 
 STYLE = CALENDAR_STYLE + """
 QFrame#dashboardCard { border: 1px solid #3a5141; border-radius: 7px; background: #0f1712; }
@@ -103,6 +106,37 @@ class CalendarPanel(CalendarWindow):
         return loaded
 
 
+class DashboardScheduleHost:
+    """Reuse Calendar's renderer and actions for both Dashboard weeks."""
+    event_groups = CalendarPanel.event_groups
+    date_action_hint = 'Add an entry for this date in Calendar'
+
+    def __init__(self, window):
+        self.window = window
+
+    @property
+    def session(self):
+        return self.window.schedule_data
+
+    def open_day(self, day):
+        self.window.open_calendar_week(day)
+        self.window.calendar.open_day(day)
+
+    def open_event_day(self, day):
+        self.window.open_calendar_week(day)
+        self.window.calendar.open_event_day(day)
+
+    def edit_event(self, occurrence):
+        self.window.open_calendar_week(occurrence.day)
+        self.window.calendar.edit_event(occurrence)
+
+    def complete_event(self, occurrence):
+        self.window.calendar.complete_event(occurrence)
+
+    def move_event(self, occurrence, target):
+        self.window.calendar.move_event(occurrence, target)
+
+
 class HabitsPanel(QWidget):
     def __init__(self, host):
         super().__init__()
@@ -138,6 +172,16 @@ class HabitsPanel(QWidget):
         controls.addWidget(self.break_button)
         controls.addStretch()
         study_layout.addLayout(controls)
+        corrections = QHBoxLayout()
+        self.remove_focus_button = button('Undo 50 min focus', self.remove_focus)
+        self.remove_break_button = button('Undo 10 min break', self.remove_break)
+        self.remove_focus_button.setToolTip('Remove one logged focus period and its earned 10-minute break credit')
+        self.remove_break_button.setToolTip('Remove one logged 10-minute break')
+        corrections.addWidget(self.remove_focus_button)
+        corrections.addWidget(self.remove_break_button)
+        corrections.addStretch()
+        study_layout.addLayout(corrections)
+        study_layout.addWidget(label('Undo removes one existing period from this date. Removing used break credit can make the balance negative.', True))
         study_layout.addWidget(label('A focus log earns 10 break minutes. Only logged focus and logged breaks count toward the goal; unused credit does not. No session timer.', True))
         layout.addWidget(study)
         scripture = QGroupBox('Scripture Study • 10-minute daily goal')
@@ -146,6 +190,8 @@ class HabitsPanel(QWidget):
         self.scripture.toggled.connect(self.set_scripture)
         scripture_layout.addWidget(self.scripture)
         layout.addWidget(scripture)
+        self.management = HabitManagement(host, self.day)
+        layout.addWidget(self.management)
         layout.addWidget(label('Saved dates • click a row to review or update it', True))
         self.history = QTableWidget(0, 6)
         self.history.setHorizontalHeaderLabels(['Date', 'Focus', 'Logged breaks', 'Credited', 'Balance', 'Scripture'])
@@ -187,6 +233,14 @@ class HabitsPanel(QWidget):
     def log_break(self):
         self.host.perform_habit(lambda: self.host.store.log_break(self.day()))
 
+    def remove_focus(self):
+        self.host.perform_habit(lambda: self.host.store.remove_focus(self.day()),
+                                'Removed one 50-minute focus period and its 10-minute break credit.')
+
+    def remove_break(self):
+        self.host.perform_habit(lambda: self.host.store.remove_break(self.day()),
+                                'Removed one logged 10-minute break.')
+
     def set_scripture(self, done):
         self.host.perform_habit(lambda: self.host.store.set_scripture_done(self.day(), done))
 
@@ -199,6 +253,8 @@ class HabitsPanel(QWidget):
                                    f'Logged break time: {minutes(log.breaks)}\n'
                                    f'Credited toward 8 hours: {minutes(log.credited)}\n'
                                    f'Break credit earned: {log.break_credit} min    Break balance: {log.balance:+d} min')
+        self.remove_focus_button.setEnabled(log.focused >= 50)
+        self.remove_break_button.setEnabled(log.breaks >= 10)
         self.progress.setValue(min(480, log.credited))
         self.progress.setFormat(f'{log.credited / 480:.0%} of daily goal')
         self.scripture.blockSignals(True)
@@ -214,6 +270,7 @@ class HabitsPanel(QWidget):
                     item.setData(Qt.ItemDataRole.UserRole, entry.day.isoformat())
                 self.history.setItem(row, column, item)
         self.history_empty.setVisible(not saved)
+        self.management.refresh()
 
 
 class HabitWindow(QMainWindow):
@@ -222,6 +279,8 @@ class HabitWindow(QMainWindow):
         self.store = store
         self.today = date.today()
         self.today_log = store.get_day(self.today)
+        self.schedule_data = CalendarData()
+        self.schedule_today = None
         self.setWindowTitle('LifeDashboard • Habit tracking prototype')
         self.resize(1440, 980)
         self.setMinimumSize(1180, 760)
@@ -285,6 +344,13 @@ class HabitWindow(QMainWindow):
         self.study_progress.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         study.content.addWidget(self.study_progress)
         self.study_breakdown = study.add_label('')
+        study_controls = QHBoxLayout()
+        self.dashboard_focus = button('+50 min focus', lambda: self.perform_habit(lambda: self.store.log_focus(date.today())))
+        self.dashboard_remove_focus = button('Undo 50 min', lambda: self.perform_habit(lambda: self.store.remove_focus(date.today()), 'Removed one 50-minute focus period and its 10-minute break credit.'))
+        self.dashboard_remove_focus.setToolTip('Remove one focus period and its earned 10-minute break credit')
+        study_controls.addWidget(self.dashboard_focus)
+        study_controls.addWidget(self.dashboard_remove_focus)
+        study.content.addLayout(study_controls)
         study.add_label('Open Habits →')
         grid.addWidget(study, 0, 0)
         balance = DashboardCard("Today's break balance", self.open_today_habits)
@@ -292,6 +358,13 @@ class HabitWindow(QMainWindow):
         self.balance_value = balance.add_label('', large=True)
         self.balance_details = balance.add_label('')
         balance.add_label('Separate for each date • negative balances allowed')
+        break_controls = QHBoxLayout()
+        self.dashboard_break = button('+10 min break', lambda: self.perform_habit(lambda: self.store.log_break(date.today())))
+        self.dashboard_remove_break = button('Undo 10 min', lambda: self.perform_habit(lambda: self.store.remove_break(date.today()), 'Removed one logged 10-minute break.'))
+        self.dashboard_remove_break.setToolTip('Remove one logged 10-minute break')
+        break_controls.addWidget(self.dashboard_break)
+        break_controls.addWidget(self.dashboard_remove_break)
+        balance.content.addLayout(break_controls)
         balance.add_label('Open Habits →')
         grid.addWidget(balance, 0, 1)
         scripture = DashboardCard('Scripture Study', self.open_today_habits)
@@ -301,21 +374,36 @@ class HabitWindow(QMainWindow):
         self.dashboard_scripture.toggled.connect(lambda done: self.perform_habit(lambda: self.store.set_scripture_done(date.today(), done)))
         scripture.content.addWidget(self.dashboard_scripture)
         scripture.add_label('Check in here, or open Habits →')
-        grid.addWidget(scripture, 1, 0)
-        upcoming = DashboardCard('Upcoming events • next 7 days', self.open_calendar)
-        self.upcoming_card = upcoming
-        self.upcoming = QListWidget()
-        self.upcoming.setMinimumHeight(220)
-        self.upcoming.setSelectionMode(QListWidget.SelectionMode.NoSelection)
-        self.upcoming.viewport().installEventFilter(upcoming)
-        upcoming.content.addWidget(self.upcoming)
-        upcoming.add_label('Open Calendar →')
-        grid.addWidget(upcoming, 1, 1)
+        grid.addWidget(scripture, 1, 0, 1, 2)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         layout.addLayout(grid)
+        jumps = QHBoxLayout()
+        jumps.addWidget(button('This week ↓', lambda: self.dashboard_scroll.ensureWidgetVisible(self.this_week_section, 0, 12)))
+        jumps.addWidget(button('Next week ↓', lambda: self.dashboard_scroll.ensureWidgetVisible(self.next_week_section, 0, 12)))
+        jumps.addStretch()
+        layout.addLayout(jumps)
+        self.schedule_host = DashboardScheduleHost(self)
+        for name, offset in (('this_week', 0), ('next_week', 7)):
+            section = QGroupBox('This week' if offset == 0 else 'Next week')
+            box = QVBoxLayout(section)
+            heading = QHBoxLayout()
+            date_range = label('')
+            heading.addWidget(date_range, 1)
+            open_button = button('Open Calendar', lambda checked=False, days=offset: self.open_calendar_week(period(date.today(), 'Week')[0] + timedelta(days=days)))
+            heading.addWidget(open_button)
+            box.addLayout(heading)
+            board = CalendarBoard(self.schedule_host)
+            board.setMinimumHeight(350)
+            box.addWidget(board)
+            setattr(self, name + '_heading', date_range)
+            setattr(self, name + '_board', board)
+            setattr(self, name + '_open', open_button)
+            setattr(self, name + '_section', section)
+            layout.addWidget(section)
         layout.addStretch()
-        self.pages.addWidget(scroll_page(page))
+        self.dashboard_scroll = scroll_page(page)
+        self.pages.addWidget(self.dashboard_scroll)
 
     def navigate(self, index):
         self.pages.setCurrentIndex(index)
@@ -339,7 +427,11 @@ class HabitWindow(QMainWindow):
         self.navigate(2)
 
     def open_calendar(self):
-        self.calendar.calendar_today()
+        self.open_calendar_week(date.today())
+
+    def open_calendar_week(self, day):
+        self.calendar.anchor = self.calendar.selected_day = day
+        self.calendar.view_mode.setCurrentText('Week')
         self.navigate(1)
 
     def show_error(self, error, saved=False):
@@ -354,7 +446,7 @@ class HabitWindow(QMainWindow):
         except ERRORS as exc:
             self.show_error(exc)
 
-    def perform_habit(self, action):
+    def perform_habit(self, action, message='Saved locally'):
         try:
             action()
         except ERRORS as exc:
@@ -371,7 +463,7 @@ class HabitWindow(QMainWindow):
         except ERRORS as exc:
             self.show_error(exc, saved=True)
             return True  # Write committed; leave an explicit load error instead of retrying it.
-        self.statusBar().showMessage('Saved locally', 4000)
+        self.statusBar().showMessage(message, 6000)
         return True
 
     def refresh_dashboard(self):
@@ -381,6 +473,8 @@ class HabitWindow(QMainWindow):
         self.today_log = log
         self.dashboard_date.setText(today.strftime('%A, %B %d, %Y'))
         self.credited_value.setText(f'{minutes(log.credited)} / 8h goal')
+        self.dashboard_remove_focus.setEnabled(log.focused >= 50)
+        self.dashboard_remove_break.setEnabled(log.breaks >= 10)
         self.study_progress.setValue(min(log.credited, 480))
         self.study_progress.setFormat(f'{log.credited / 480:.0%} of daily goal')
         self.study_breakdown.setText(f'Focus: {minutes(log.focused)}\nLogged breaks: {minutes(log.breaks)}\nCredited time: {minutes(log.credited)}')
@@ -389,16 +483,13 @@ class HabitWindow(QMainWindow):
         self.dashboard_scripture.blockSignals(True)
         self.dashboard_scripture.setChecked(log.scripture)
         self.dashboard_scripture.blockSignals(False)
-        self.upcoming.clear()
-        for offset in range(7):
-            day = today + timedelta(days=offset)
-            for occurrence in calendar.occurrences_on(day):
-                time = QTime.fromString(occurrence.time, 'HH:mm').toString('h:mm AP') + ' • ' if occurrence.time else ''
-                item = QListWidgetItem(f'{day:%a %b %d} • {time}{occurrence.title}')
-                item.setForeground(QColor(occurrence.event.category_info[2]))
-                self.upcoming.addItem(item)
-        if self.upcoming.count() == 0:
-            self.upcoming.addItem('No events in the next seven days. Open Calendar to add one.')
+        if self.schedule_today != today or calendar.events != self.schedule_data.events:
+            self.schedule_data = calendar
+            self.schedule_today = today
+            start, _ = period(today, 'Week')
+            for name, offset in (('this_week', 0), ('next_week', 7)):
+                first, last = getattr(self, name + '_board').render(start + timedelta(days=offset))
+                getattr(self, name + '_heading').setText(f'{first:%b %d} – {last:%b %d, %Y}')
 
     def refresh_all(self):
         self.habits.refresh()

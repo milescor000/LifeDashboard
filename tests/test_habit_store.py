@@ -51,7 +51,7 @@ class HabitStoreTests(unittest.TestCase):
         self.assertEqual(self.calendar_snapshot(store.connection), before)
         self.assertEqual(store.list_days(), [])
         self.assertEqual(store.connection.execute('PRAGMA user_version').fetchone()[0], SCHEMA_VERSION)
-        backups = list(self.path.parent.glob('calendar.before-v3-to-v4-*.sqlite3'))
+        backups = list(self.path.parent.glob(f'calendar.before-v3-to-v{SCHEMA_VERSION}-*.sqlite3'))
         self.assertEqual(len(backups), 1)
         with sqlite3.connect(backups[0]) as backup:
             self.assertEqual(backup.execute('PRAGMA user_version').fetchone()[0], 3)
@@ -73,7 +73,7 @@ class HabitStoreTests(unittest.TestCase):
             self.assertEqual(connection.execute('PRAGMA user_version').fetchone()[0], 3)
             self.assertEqual(connection.execute('SELECT title FROM calendar_events').fetchone()[0], 'Calendar to retain')
             self.assertIsNone(connection.execute("SELECT name FROM sqlite_master WHERE name='habit_daily_logs'").fetchone())
-        self.assertEqual(len(list(self.path.parent.glob('calendar.before-v3-to-v4-*.sqlite3'))), 1)
+        self.assertEqual(len(list(self.path.parent.glob(f'calendar.before-v3-to-v{SCHEMA_VERSION}-*.sqlite3'))), 1)
 
     def test_logged_time_credit_daily_reset_and_history(self):
         store = self.store()

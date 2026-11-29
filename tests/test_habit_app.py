@@ -9,6 +9,7 @@ from PySide6.QtCore import QDate, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from life_dashboard.calendar_store import CalendarEntry
+from life_dashboard.calendar_ui import EventLabel
 from life_dashboard.habit_app import HabitWindow, STYLE
 from life_dashboard.habit_store import HabitStore
 
@@ -34,6 +35,10 @@ class HabitAppTests(unittest.TestCase):
         self.store.close()
         self.temporary.cleanup()
 
+    def week_titles(self, board):
+        return [event.occurrence.title for column in range(7)
+                for event in board.grid.itemAtPosition(1, column).widget().findChildren(EventLabel)]
+
     def test_exact_three_sections_empty_calendar_and_clickable_cards(self):
         w = self.window
         self.assertEqual([nav.text() for nav in w.nav], ['Dashboard', 'Calendar', 'Habits'])
@@ -41,16 +46,16 @@ class HabitAppTests(unittest.TestCase):
         self.assertEqual(w.calendar.view_mode.currentText(), 'Week')
         self.assertEqual(w.store.list_entries(), [])
         self.assertEqual(w.store.list_days(), [])
-        self.assertIn('No events', w.upcoming.item(0).text())
+        self.assertEqual(self.week_titles(w.this_week_board), [])
         for card in (w.study_card, w.balance_card, w.scripture_card):
             w.navigate(0)
             QTest.mouseClick(card, Qt.MouseButton.LeftButton)
             self.assertEqual(w.pages.currentIndex(), 2)
         w.navigate(0)
-        QTest.mouseClick(w.upcoming_card, Qt.MouseButton.LeftButton)
+        QTest.mouseClick(w.this_week_open, Qt.MouseButton.LeftButton)
         self.assertEqual(w.pages.currentIndex(), 1)
         w.navigate(0)
-        QTest.mouseClick(w.upcoming.viewport(), Qt.MouseButton.LeftButton)
+        QTest.mouseClick(w.next_week_open, Qt.MouseButton.LeftButton)
         self.assertEqual(w.pages.currentIndex(), 1)
 
     def test_manual_logs_scripture_history_and_window_restart(self):
@@ -71,7 +76,7 @@ class HabitAppTests(unittest.TestCase):
         self.assertEqual(w.habits.current_log.balance, -10)
         self.assertEqual(w.today_log.balance, 0)
         self.assertEqual(w.habits.history.rowCount(), 2)
-        self.assertIn('Calendar survives restart', w.upcoming.item(0).text())
+        self.assertIn('Calendar survives restart', self.week_titles(w.this_week_board))
         w.close()
         w.deleteLater()
         self.app.processEvents()
@@ -94,10 +99,10 @@ class HabitAppTests(unittest.TestCase):
         self.assertTrue(w.habits.scripture.isChecked())
         self.assertTrue(w.store.get_day(today).scripture)
         w.calendar.save_entry(CalendarEntry('Upcoming', today, today))
-        self.assertIn('Upcoming', w.upcoming.item(0).text())
+        self.assertIn('Upcoming', self.week_titles(w.this_week_board))
         occurrence = w.calendar.session.occurrences_on(today)[0]
         w.calendar.delete_occurrence(occurrence, confirm=False)
-        self.assertIn('No events', w.upcoming.item(0).text())
+        self.assertEqual(self.week_titles(w.this_week_board), [])
         self.assertTrue(w.store.get_day(today).scripture)
 
     def test_failed_save_restores_checkbox_and_does_not_touch_calendar(self):
