@@ -27,6 +27,7 @@ class EventLabel(QLabel):
         text = f"{time_text}\n{occurrence.title}" if time_text else occurrence.title
         if marker:
             text = "●"
+        self.setTextFormat(Qt.TextFormat.PlainText)
         self.setText(text)
         self.setWordWrap(True)
         self.setMinimumWidth(0)
@@ -106,7 +107,7 @@ class DayCell(QFrame):
         layout.setContentsMargins(7, 7, 7, 7)
         layout.setSpacing(6)
         heading = QPushButton(day.strftime("%d %b"))
-        heading.setToolTip("Open this day's events and add an event")
+        heading.setToolTip(getattr(host, "date_action_hint", "Open this day's events and add an event"))
         heading.setAccessibleName(day.strftime("%A %B %d, %Y"))
         heading.setProperty("quiet", True)
         if outside:
@@ -122,7 +123,7 @@ class DayCell(QFrame):
             markers.setContentsMargins(0, 0, 0, 0)
             markers.setSpacing(4)
             for i, occurrence in enumerate(occurrences):
-                markers.addWidget(EventLabel(occurrence, lambda d=day: host.open_day(d), marker=True), i // 3, i % 3)
+                markers.addWidget(EventLabel(occurrence, lambda d=day: getattr(host, "open_event_day", host.open_day)(d), marker=True), i // 3, i % 3)
             markers.setColumnStretch(3, 1)
             events.addLayout(markers)
         else:

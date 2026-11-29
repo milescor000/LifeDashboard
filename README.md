@@ -2,7 +2,128 @@
 
 A Python-based laptop dashboard for keeping habits, calendar events, and important personal information easy to see and update.
 
-**Project status:** Runnable interface prototype (temporary in-memory data).
+## Calendar-only prototype on `feature/calendar-prototype`
+
+This branch adds an independent **Calendar-only** PySide6 / Qt Widgets launcher
+with local SQLite storage. It does not open or implement the other tabs. The
+original multi-tab in-memory prototype and its files remain available below.
+The requirements, decisions, and roadmap documents are unchanged. In this
+isolated calendar, tests span every date from opening through closing, as
+requested for this branch; the older endpoint-only behavior is unchanged in
+the original multi-tab app.
+
+### Run the Calendar prototype
+
+Extract/open the folder containing `pyproject.toml` in VS Code. On Windows
+PowerShell, run each line separately:
+
+```powershell
+py -m venv "$env:USERPROFILE\ld-venv"
+& "$env:USERPROFILE\ld-venv\Scripts\python.exe" -m pip install -e .
+& "$env:USERPROFILE\ld-venv\Scripts\python.exe" -m life_dashboard.calendar_app
+```
+
+On macOS / Linux:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m life_dashboard.calendar_app
+```
+
+`life-calendar` also works with the virtual environment activated. Python 3.10+
+and a graphical desktop are required. This is a different launcher from
+`python -m life_dashboard`, which still opens the original multi-tab prototype.
+
+### Try the Calendar independently
+
+1. First use starts empty. Subsequent runs reopen your saved calendar. Week
+   opens Sunday–Saturday; switch to Month or navigate with Previous/Today/Next.
+2. Click a date in either view: a new entry opens with that date preselected.
+   Select School or Life categories and optionally include a time. Untimed
+   labels show only the title. Canceling a form writes nothing.
+3. Add differently colored entries on the same date. All shows both groups;
+   use School/Life to filter. Month has one colored marker per occurrence;
+   click a marker for that date's list, or use View date. Crowded dates scroll.
+4. Click a Week event or a selected-day event label to edit its title, time,
+   category (fixed for an existing recurring series), and date/range. Use the
+   editor's Delete action to remove it. A completion checkbox also removes the
+   active entry/occurrence. Changes save immediately after a successful action.
+5. Add a Test with an open/close range: it appears on all dates in that range.
+   Projects use their due date. A brown scheduled To-do uses its planned work
+   day and is a calendar entry; this launcher has no to-do-management tab.
+6. Weekly/biweekly/monthly Life recurrence, per-occurrence completion/deletion,
+   series deletion, title edits for the series, and one-occurrence/series time
+   edits remain supported. Monthly dates absent from a month are skipped.
+7. Drag an event or Month marker onto another date. A recurring move affects
+   only that occurrence; a ranged Test or gray Multi-day event shifts its full
+   range, preserving duration. The date fields in the editor also let you move
+   across weeks/months.
+8. Close and reopen the Calendar launcher to verify saved entries, edits,
+   deletions, and recurring exceptions survive. Replacing the downloaded source
+   folder or switching branches does not relocate or clear the database.
+
+### Stable local database location
+
+The Calendar launcher always uses **LifeDashboard/calendar.sqlite3** under the
+operating system's per-user data directory, independent of the branch, source
+folder, working directory, virtual environment, and Qt application title:
+
+| OS | Location |
+|---|---|
+| Windows | `%LOCALAPPDATA%\LifeDashboard\calendar.sqlite3` (normally `C:\Users\<you>\AppData\Local\LifeDashboard\calendar.sqlite3`) |
+| macOS | `~/Library/Application Support/LifeDashboard/calendar.sqlite3` |
+| Linux | `$XDG_DATA_HOME/LifeDashboard/calendar.sqlite3`, or `~/.local/share/LifeDashboard/calendar.sqlite3` when XDG_DATA_HOME is unset/relative |
+
+Use **Database location** in the window, or print the exact path without
+creating/opening the database:
+
+```powershell
+& "$env:USERPROFILE\ld-venv\Scripts\python.exe" -m life_dashboard.calendar_app --print-db-path
+```
+
+No populated database, sample personal events, or user records are committed.
+The older in-memory app has no saved events to import automatically. This
+launcher saves only calendar entries; the other prototype's habits, quotes,
+and projects are unaffected. There is no device sync or user export feature.
+
+### Schema and data protection
+
+- `PRAGMA user_version` tracks the SQLite schema. Version 1 creates
+  `calendar_events` (stable ID, title, category key, inclusive dates, optional
+  time, revision, and timestamps). Version 2 adds `calendar_exclusions` and
+  `calendar_overrides` for recurring occurrences, plus a date index. Child rows
+  refer to the event ID with foreign keys.
+- Migrations run in a transaction. Every upgrade of an already versioned
+  database first makes a SQLite-consistent backup beside the database, named
+  `calendar.before-v<old>-to-v<new>-<timestamp>-<suffix>.sqlite3`. Backup failure
+  aborts the upgrade. A failed migration rolls back; the old file is not reset.
+- Newer/unknown schema versions and unrecognized unversioned databases are
+  refused with an error instead of being overwritten. Category keys and the
+  database filename are stable identifiers for future migrations.
+- Entry changes and their recurring exceptions commit together; only the
+  affected entry is changed. Revision checks refuse stale saves/deletes from
+  another open window, and unrelated entries are preserved. Use Reload after
+  closing a stale editor. Errors are shown rather than pretending a save worked.
+- Automatic migration backups contain private calendar data and stay outside
+  the repository. Do not commit or share the populated database or backups.
+
+### Calendar verification
+
+```sh
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest discover -s tests -v
+```
+
+On a desktop, omit `QT_QPA_PLATFORM=offscreen` and use your installed interpreter.
+Calendar tests use temporary databases, not the real per-user calendar. They
+cover fresh schema creation, reopen/edit/delete, categories and date behavior,
+recurring exceptions, versioned upgrade/backup and failure rollback, newer
+schema rejection, stale-write protection, and calendar-only UI interactions.
+
+## Original multi-tab prototype (in-memory)
+
+The following describes the original launcher, not the persistent Calendar-only
+launcher above. Its behavior has not been expanded for this branch.
 
 ## Planned first version
 
