@@ -9,6 +9,8 @@ from .habit_store import HabitStore
 from .preferences import Preferences
 from .macro_store import MacroStore
 from .macro_service import MacroService
+from .statistics_store import StatisticsStore
+from .statistics_service import StatisticsService
 from .data_recovery import create_backup,restore_backup,validate_archive
 
 
@@ -21,7 +23,7 @@ class RecoveryDialog(QDialog):
         self.setMinimumWidth(380)
         self.stores_closed=False
         layout=QVBoxLayout(self)
-        layout.addWidget(label('Includes Calendar, Habits, Macro Tracker, and saved preferences.'))
+        layout.addWidget(label('Includes Calendar, Habits, Macro Tracker, Statistics, and saved preferences.'))
         layout.addWidget(button('Create full backup…',self.backup))
         layout.addWidget(button('Restore full backup…',self.restore))
         layout.addWidget(button('Close',self.accept))
@@ -41,7 +43,7 @@ class RecoveryDialog(QDialog):
         self.host.calendar.timer.stop()
         self.host.clock_timer.stop()
         self.stores_closed=True
-        for store in (self.host.macro_store,self.host.calendar_store,self.host.store,self.host.preferences):store.close()
+        for store in (self.host.statistics_store,self.host.macro_store,self.host.calendar_store,self.host.store,self.host.preferences):store.close()
 
     def reopen_stores(self):
         opened=[]
@@ -51,12 +53,14 @@ class RecoveryDialog(QDialog):
             preferences=Preferences(self.root/'settings.sqlite3');opened.append(preferences)
             macro=MacroStore(self.root/'macro_tracker.sqlite3');opened.append(macro)
             service=MacroService(macro,habits)
+            statistics=StatisticsStore(self.root/'statistics.sqlite3');opened.append(statistics)
         except Exception:
             for store in opened:store.close()
             raise
         host=self.host
         host.calendar_store=calendar;host.store=habits;host.preferences=preferences
         host.macro_store=macro;host.macro_service=service;host.macro_tracker.service=service
+        host.statistics_store=statistics;host.statistics_service=StatisticsService(statistics,habits)
         host.calendar.store=calendar
         self.stores_closed=False
         host.tab_list.reload()
@@ -80,7 +84,7 @@ class RecoveryDialog(QDialog):
             QMessageBox.critical(self,'Invalid backup',str(exc));return False
         answer=QMessageBox.question(self,'Restore full backup',
             f"Restore {Path(filename).name}?\nSaved: {manifest.get('created_at','Unknown')}\n\n"
-            'This replaces Calendar, Habits, Macro Tracker, and preferences. A full backup of the current data will be kept first.',
+            'This replaces Calendar, Habits, Macro Tracker, Statistics, and preferences. A full backup of the current data will be kept first.',
             QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
         if answer!=QMessageBox.StandardButton.Yes:return False
         try:

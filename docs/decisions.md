@@ -1,7 +1,7 @@
 # Project Decisions
 
-Implemented choices for the Dashboard, Calendar, Habits, and Macro Tracker app
-on `feature/macro-tracking`.
+Implemented choices for the Dashboard, Calendar, Habits, Macro Tracker, and Statistics app
+on `feature/statistics`.
 [Requirements](requirements.md) describe the current behavior; [README](../README.md)
 contains launch and usage instructions.
 
@@ -11,7 +11,7 @@ contains launch and usage instructions.
 |---|---|
 | Platform | Local desktop application using Python 3.10+, PySide6, and Qt Widgets |
 | Appearance | Black background, white text, green accents, readable monospaced styling, and concise labels |
-| Tab headings | Exactly Dashboard, Calendar, Habits, and Macro Tracker, matching their sidebar labels |
+| Tab headings | Exactly Dashboard, Calendar, Habits, Macro Tracker, and Statistics, matching their sidebar labels |
 | Sidebar | Dashboard remains visible and first; other tabs can be hidden and drag-reordered; Manage tabs remains accessible |
 | Dashboard header | Local date and live 12-hour AM/PM clock, independent of widget visibility |
 | Dashboard widgets | Combined Study Time and Week calendar; Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
@@ -63,16 +63,16 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
+| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
 | Location | Stable per-user LifeDashboard application-data directory outside the repository, independent of branch, source folder, and virtual environment |
-| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, settings 1 |
+| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, settings 1 |
 | Save behavior | Commit successful edits immediately; preserve unrelated records, timestamps, IDs, and numeric precision; guard study increments/corrections atomically |
 | Conflicts | Revisions reject stale calendar/definition edits; errors never substitute empty data or claim a failed write succeeded |
 | Database-location controls | Per-data-tab button displays only its file path; CLI prints all paths; no global location button |
 | Compatibility | Backed-up, verified migrations retain older records and recorded habit outcomes; unknown/newer/incomplete formats are refused |
 | Habits upgrade | Seed missing target history for schema 1 only; preserve schema 2 timelines. Explicit target-column lists support both fresh and altered files; verify original records and integrity before committing |
 | Recovered definitions | Preserve formerly archived habits and history; resolve duplicate recovered names while retaining original metadata; keep over-limit recovered collections and block adding until below 20 |
-| Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, settings/preferences, checksums, and record fingerprints; legacy three-file archives restore with an initialized Macro Tracker database |
+| Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, Statistics, settings/preferences, checksums, and record fingerprints; archive format 3 includes five files; older three-/four-file archives initialize missing owners without discarding source data |
 | Restore | Validate before confirmation/replacement, create a full current-data safety backup, stage verified files, close handles, install and verify, then reload the app |
 | Interrupted work | Durable split/restore manifests allow startup recovery before normal access; changed/ambiguous files are refused rather than overwritten |
 | Privacy | Populated databases, sidecars, backup archives, and recovery state stay outside Git; verification uses temporary databases |
@@ -89,3 +89,16 @@ contains launch and usage instructions.
 | Creation boundary | Retain existing habit creation dates; yesterday's food can be logged even when a linked habit starts today, leaving its earlier cells blank |
 | Target history | Goal changes start today. Prior habit outcomes and prior goal targets remain intact |
 | Empty days | No entry differs from a logged zero-nutrient food. A locked day with no entries is unfulfilled for each macro goal |
+
+## Statistics
+
+| Area | Decision |
+|---|---|
+| Scope | Weekly, Monthly, Yearly, and Up to date; current local calendar year only |
+| Periods | Sunday–Saturday weeks clipped at January 1; select previous weeks/months this year; Yearly and Up to date both mean January 1 through today |
+| Completion | Completed / tracked elapsed days from creation, using recorded targets; missing entries fail; exclude future and pre-creation dates |
+| Averages | Include missing numeric days as zero; show Study Time in credited hours; separate different recorded units |
+| Presentation | One row per habit in saved group/order; completion percentages and averages use two decimals |
+| Storage | Separate `statistics.sqlite3`, schema 1; save derived period summaries and calculation year/date; refresh on source changes and restart |
+| Retention | On January 1 or next launch, replace the prior year's summaries and reclaim pages; retain original Habits history and all other tab data |
+| UI fixes | Failed and missed habit cells share a red outlined box/X; food-name column stretches while numeric food columns fit contents |

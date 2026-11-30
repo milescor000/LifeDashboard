@@ -1,7 +1,7 @@
 # Roadmap
 
-This roadmap tracks the `feature/macro-tracking` prototype: Dashboard, Calendar,
-Habits, and Macro Tracker. It records implemented milestones and the next review.
+This roadmap tracks the `feature/statistics` prototype: Dashboard, Calendar,
+Habits, Macro Tracker, and Statistics. It records implemented milestones and the next review.
 Detailed behavior is in [requirements](requirements.md); setup and manual
 review steps are in [README](../README.md).
 
@@ -9,8 +9,8 @@ review steps are in [README](../README.md).
 
 - [x] Runnable Python/PySide6 Qt Widgets app with black/white/green monospaced
   styling and tab headings matching their sidebar labels.
-- [x] Dashboard pinned first; saved visibility and drag ordering for Calendar
-  and Habits, with a persistent Manage tabs control.
+- [x] Dashboard pinned first; saved visibility and drag ordering for Calendar,
+  Habits, Macro Tracker, and Statistics, with a persistent Manage tabs control.
 - [x] Live local date and 12-hour AM/PM clock on Dashboard.
 - [x] Combined study/break widget and one current/next Sunday–Saturday week.
 - [x] Saved widget visibility and Up/Down arrangement, with Widgets accessible
@@ -60,17 +60,32 @@ review steps are in [README](../README.md).
   linked by ID and update from food logs and effective goal changes.
 - [x] Database location control displays only the Macro Tracker file path.
 
+## Implemented Statistics and prototype fixes
+
+- [x] Statistics sidebar tab, matching heading, and preserved tab preferences.
+- [x] Saved weekly/monthly/yearly/up-to-date habit completion percentages and
+  numeric daily averages, with date selection for this year's weeks/months.
+- [x] Creation dates, recorded target/type/unit history, unfulfilled missing
+  entries, zero-inclusive numeric averages, and linked Study Time accounting.
+- [x] Current-year-only summaries and automatic January 1 reset, retaining
+  original habit history; separate Statistics database with reclaimed pages.
+- [x] Immediate refresh after corrections, restart persistence, and rollover.
+- [x] Explicit Failed and missed days share a red outlined box and red X.
+- [x] Macro Tracker food names receive the widest column.
+- [x] Five-database backups, validation of Statistics contents, and support for
+  earlier three-/four-file backups and interrupted restores.
+
 ## Implemented storage and recovery
 
 - [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 3,
-  Macro Tracker schema 1, and application preferences schema 1.
+  Macro Tracker schema 1, Statistics schema 1, and application preferences schema 1.
 - [x] Immediate transactional saves, revision conflict checks, and retained
   precision, identifiers, timestamps, and history.
 - [x] Backed-up, verified compatibility migrations, including separate-file
   migration and effective target history. Recover older saved definitions
   without silently discarding their logs.
 - [x] One validated full-backup/restore flow covering Calendar, Habits, Macro
-  Tracker, and settings/preferences, with pre-restore safety backups and startup recovery of
+  Tracker, Statistics, and settings/preferences, with pre-restore safety backups and startup recovery of
   interrupted installations.
 - [x] Automated checks for Calendar behavior, study accounting, habit history,
   layout persistence, migration/rollback, backup validation, interrupted

@@ -14,10 +14,12 @@ from life_dashboard.habit_store import HabitStore
 from life_dashboard.macro_store import MacroStore
 from life_dashboard.macro_service import MacroService
 from life_dashboard.preferences import Preferences
+from life_dashboard.statistics_store import StatisticsStore
+from life_dashboard.statistics_service import StatisticsService
 from life_dashboard.state import OccurrenceOverride
 from life_dashboard.storage_migration import fingerprint
 from life_dashboard.data_recovery import create_backup,restore_backup,validate_archive,file_hash,DATABASES
-from life_dashboard.data_recovery import LEGACY_DATABASES
+from life_dashboard.data_recovery import LEGACY_DATABASES,PRE_STATISTICS_DATABASES
 
 
 class RecoveryTests(unittest.TestCase):
@@ -35,13 +37,15 @@ class RecoveryTests(unittest.TestCase):
         self.prefs.save_hidden_tabs(['Calendar'])
         self.prefs.save_dashboard_layout([{'id':'schedule','visible':False},{'id':'study','visible':True}])
         self.archive=self.root/'saved.ldbackup'
+        StatisticsService(self.statistics,self.hab).refresh()
         self.expected=self.snapshot()
         create_backup(self.root,self.archive)
 
     def open_stores(self):
         self.cal=CalendarStore(self.root/'calendar.sqlite3');self.hab=HabitStore(self.root/'habits.sqlite3');self.prefs=Preferences(self.root/'settings.sqlite3')
         self.macro=MacroStore(self.root/'macro_tracker.sqlite3');self.service=MacroService(self.macro,self.hab)
-        self.opened.extend((self.cal,self.hab,self.prefs,self.macro))
+        self.statistics=StatisticsStore(self.root/'statistics.sqlite3')
+        self.opened.extend((self.cal,self.hab,self.prefs,self.macro,self.statistics))
 
     def close_stores(self):
         for s in self.opened:s.close()
@@ -156,7 +160,7 @@ class RecoveryTests(unittest.TestCase):
                 files[name]=work/name
                 with closing(sqlite3.connect(self.root/name)) as source,closing(sqlite3.connect(files[name])) as target:
                     source.backup(target)
-            with closing(sqlite3.connect(files['settings.sqlite3'])) as settings:
+            with closing(sqlite3.connect(files['settings.sqlite3'],isolation_level=None)) as settings:
                 settings.execute("UPDATE preferences SET value=? WHERE key='tab_order'",(json.dumps(['Dashboard','Calendar','Habits']),))
             info={name:{'sha256':file_hash(path),'records':fingerprint(path)} for name,path in files.items()}
             legacy=work/'legacy.ldbackup'
@@ -168,8 +172,46 @@ class RecoveryTests(unittest.TestCase):
                 self.assertTrue((Path(verify)/'macro_tracker.sqlite3').is_file())
             restore_backup(legacy,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker','Statistics'])
             self.assertEqual(len(self.macro.list_foods()),35)
+
+    def test_previous_four_database_backup_restores_with_statistics_initialized(self):
+        with TemporaryDirectory() as workdir:
+            work=Path(workdir);files={}
+            for name in PRE_STATISTICS_DATABASES:
+                files[name]=work/name
+                with closing(sqlite3.connect(self.root/name)) as source,closing(sqlite3.connect(files[name])) as target:
+                    source.backup(target)
+            with closing(sqlite3.connect(files['settings.sqlite3'],isolation_level=None)) as settings:
+                settings.execute("INSERT INTO preferences VALUES('tab_order',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(['Dashboard','Habits','Calendar','Macro Tracker']),))
+            info={name:{'sha256':file_hash(path),'records':fingerprint(path)} for name,path in files.items()}
+            archive=work/'previous.ldbackup'
+            with ZipFile(archive,'w',ZIP_DEFLATED) as bundle:
+                bundle.writestr('manifest.json',json.dumps({'application':'LifeDashboard','format':2,'files':info}))
+                for name,path in files.items():bundle.write(path,name)
+            with TemporaryDirectory() as verify:
+                validate_archive(archive,verify)
+                with closing(StatisticsStore(Path(verify)/'statistics.sqlite3')) as store:
+                    store.validate()
+            restore_backup(archive,self.root,self.close_stores)
+            self.open_stores()
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics'])
+            StatisticsService(self.statistics,self.hab).refresh()
+            self.assertTrue(self.statistics.summaries('up_to_date',self.day.replace(month=1,day=1)))
+            self.assertEqual(self.hab.get_day(self.day).credited,60)
+
+    def test_checksummed_but_out_of_year_statistics_are_rejected(self):
+        with TemporaryDirectory() as workdir:
+            work=Path(workdir);manifest=validate_archive(self.archive,work)
+            path=work/'statistics.sqlite3'
+            with closing(sqlite3.connect(path,isolation_level=None)) as connection:
+                connection.execute("UPDATE habit_statistics SET period_start='2000-01-01' WHERE rowid=(SELECT min(rowid) FROM habit_statistics)")
+            manifest['files']['statistics.sqlite3']={'sha256':file_hash(path),'records':fingerprint(path)}
+            invalid=self.root/'invalid-statistics.ldbackup';self.rebuild_archive(invalid,work,manifest)
+            before=self.snapshot()
+            with self.assertRaisesRegex(StoreError,'calendar year'):
+                restore_backup(invalid,self.root,self.close_stores)
+            self.assertEqual(self.snapshot(),before)
 
 
 if __name__=='__main__':unittest.main()

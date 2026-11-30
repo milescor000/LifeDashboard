@@ -3,7 +3,7 @@ import json
 from .calendar_store import StoreError, database_path
 from .sqlite_store import SQLiteStore
 
-TAB_IDS = ('Dashboard','Calendar','Habits','Macro Tracker')
+TAB_IDS = ('Dashboard','Calendar','Habits','Macro Tracker','Statistics')
 
 
 class Preferences(SQLiteStore):
@@ -27,8 +27,10 @@ class Preferences(SQLiteStore):
         if row is None:
             return list(TAB_IDS)
         order = json.loads(row[0])
-        if isinstance(order,list) and len(order)==3 and set(order)==set(TAB_IDS[:3]) and order[0]=='Dashboard':
-            order=order+['Macro Tracker']
+        if (isinstance(order,list) and len(order) in (3,4)
+                and all(isinstance(name,str) for name in order)
+                and set(order)==set(TAB_IDS[:len(order)]) and order[0]=='Dashboard'):
+            order=order+list(TAB_IDS[len(order):])
             self.save_tab_order(order)
         if not isinstance(order,list) or len(order)!=len(TAB_IDS) or any(not isinstance(name,str) for name in order) or set(order)!=set(TAB_IDS) or order[0]!='Dashboard':
             raise StoreError('Invalid saved tab order. Settings were not reset.')

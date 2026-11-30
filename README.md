@@ -1,9 +1,9 @@
 # LifeDashboard
 
 LifeDashboard is a local desktop app built with Python, PySide6, and Qt Widgets.
-The `feature/macro-tracking` prototype has four tabs: **Dashboard**, **Calendar**,
-**Habits**, and **Macro Tracker**. It saves calendar entries, habit history, food
-logs, saved foods, goals, and interface preferences locally.
+The `feature/statistics` prototype has five tabs: **Dashboard**, **Calendar**,
+**Habits**, **Macro Tracker**, and **Statistics**. It saves calendar entries, habit history, food
+logs, saved foods, goals, derived Statistics summaries, and interface preferences locally.
 The interface uses a black background, white text, green accents, and monospaced
 text.
 
@@ -27,7 +27,7 @@ If the environment already exists, reuse it and run the last two commands.
 After replacing or moving the source folder, repeat the install command from
 that folder. Keep the application-data directory described below.
 
-For this prototype, download the ZIP from `feature/macro-tracking`, extract it
+For this prototype, download the ZIP from `feature/statistics`, extract it
 to a new folder, and run the install command from the folder containing
 `pyproject.toml`. An editable installation points to that specific folder;
 downloading a different ZIP alone does not change which copy Python runs.
@@ -97,7 +97,9 @@ Calendar data file.
   including 31-day months at the minimum 1180 × 760 window size. Navigate months
   to review history; the display follows the new month at local rollover.
 - For done/not-done habits, choose **Completed** or **Failed** in an editable
-  cell. Numeric cells accept an amount and show completion status.
+  cell. Failed and missed days share a red outlined box and red X, including a
+  Failed selection for today. Numeric cells accept an amount and show completion
+  status.
 - Tracking starts on creation. Earlier cells are blank and disabled. Only today
   and yesterday can be edited; older blank cells count as unfulfilled and future
   cells remain unavailable until their date enters that window.
@@ -119,6 +121,7 @@ Calendar data file.
 - Log food for today or yesterday. Search saved foods, choose a serving amount,
   and add it to the day. Amounts scale calories, protein, and added sugar from
   each food's saved serving.
+- Food names use the widest column; nutrient columns size to their contents.
 - Edit or delete recent food entries. Older dates and future dates are locked.
 - **Manage foods…** lets you add, edit, and delete saved foods. The initial food
   database comes from the workbook's Macro Database sheet.
@@ -127,6 +130,21 @@ Calendar data file.
 - Macro totals update the existing Calorie Goal, Protein Goal, and Sugar Goal
   habits without creating duplicates. A logged zero-nutrient food is still a
   logged day; a day with no food entries becomes unfulfilled when locked.
+
+### Statistics
+
+- Choose Weekly, Monthly, Yearly, or Up to date. Weekly and Monthly let you
+  choose a date to review another period in the current calendar year.
+- Each habit shows completed/tracked days, completion percentage, and its daily
+  numeric average. Study Time uses credited hours. Values display two decimals.
+- Counts start at habit creation and stop at today. Missing days are unfulfilled
+  and contribute zero to numeric averages; future dates are excluded. Different
+  numeric units are averaged separately. Historical recorded goals are retained.
+- Weeks run Sunday–Saturday; the week crossing January 1 starts at January 1.
+  Yearly and Up to date both summarize January 1 through today.
+- Summaries save to `statistics.sqlite3` and refresh after habit/food corrections
+  or reopening. On January 1 (or the next launch), only derived Statistics
+  summaries reset. Original habit history and all other tab data remain intact.
 
 ### Sidebar and saved preferences
 
@@ -147,9 +165,10 @@ section. Tab visibility/order and Dashboard layout survive restart.
 | `calendar.sqlite3` | Calendar entries and recurring exceptions | 7 |
 | `habits.sqlite3` | Habit definitions, logs, groups/order, and effective targets | 3 |
 | `macro_tracker.sqlite3` | Saved foods, daily entries, goals, and existing habit links | 1 |
+| `statistics.sqlite3` | Derived habit summaries for the current calendar year | 1 |
 | `settings.sqlite3` | Tab visibility/order and Dashboard layout | 1 |
 
-Calendar, Habits, and Macro Tracker each have a **Database path** button that
+Calendar, Habits, Macro Tracker, and Statistics each have a **Database path** button that
 displays only its file path. Dashboard reads the databases and has no separate database.
 Print all locations without opening or creating files:
 
@@ -167,7 +186,7 @@ for schemas and compatibility details.
 
 Use **Backup/restore** in the sidebar:
 
-1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, and settings/preferences. The completed archive is verified before it replaces
+1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, and settings/preferences. The completed archive is verified before it replaces
    an existing selected backup file.
 2. **Restore full backup…** validates the selected archive and asks for
    confirmation. Close other LifeDashboard instances first. The app creates a
@@ -195,6 +214,15 @@ use the installed environment's Python. For a manual check, try saved-food
 search, adding a food, logging/correcting today and yesterday, confirming older
 and future dates are locked, adjusting a goal, and checking that the three existing
 Habits rows update. Also review backup/restore and restart persistence.
+
+To review the Statistics changes, select Failed for a habit today, confirm its
+red box/X, and correct it to Completed. Log study time or food, open Statistics,
+and switch all four periods; select an earlier week/month this year. Confirm the
+food-name column is widest in Macro Tracker, then restart to check saved data.
+The automated checks simulate the annual reset using disposable databases.
+
+Full backups now include five databases (archive format 3). Older three- and
+four-database backups remain supported; missing derived Statistics are rebuilt.
 
 See [requirements](docs/requirements.md), [decisions](docs/decisions.md), and
 [roadmap](docs/roadmap.md) for the current behavior, implementation choices, and

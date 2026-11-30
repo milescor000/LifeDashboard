@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
-    QInputDialog, QLineEdit, QListWidget, QMessageBox, QTableWidget,
+    QHeaderView, QInputDialog, QLineEdit, QListWidget, QMessageBox, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -116,7 +116,12 @@ class MacroTrackerPanel(QWidget):
         root.addWidget(foodbox)
         self.search.textChanged.connect(self.refresh_food_results)
         self.entries=QTableWidget(0,5);self.entries.setHorizontalHeaderLabels(['Food','Amount','Calories','Protein','Added sugar'])
-        self.entries.horizontalHeader().setStretchLastSection(True);self.entries.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows);self.entries.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        header=self.entries.horizontalHeader()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
+        for column in range(1,5):
+            header.setSectionResizeMode(column,QHeaderView.ResizeMode.ResizeToContents)
+        self.entries.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows);self.entries.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         root.addWidget(self.entries,1)
         actions=QHBoxLayout();actions.addStretch()
         actions.addWidget(button('Edit amount',self.edit_entry));actions.addWidget(button('Delete entry',self.delete_entry));root.addLayout(actions)
