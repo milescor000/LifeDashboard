@@ -34,9 +34,9 @@ class EightHourBar(QWidget):
     def paintEvent(self,event):
         painter = QPainter(self)
         gap = 4
-        width = (self.width() - gap*(self.SECTIONS-1))/self.SECTIONS
+        width = (self.width() - 2 - gap*(self.SECTIONS-1))/self.SECTIONS
         for index, fill in enumerate(self.segment_fills()):
-            rect = QRectF(index*(width+gap),1,width,self.height()-2)
+            rect = QRectF(1+index*(width+gap),1,width,self.height()-3)
             painter.fillRect(rect,QColor('#1b2e21'))
             painter.fillRect(QRectF(rect.x(),rect.y(),rect.width()*fill,rect.height()),QColor('#328b4d'))
             painter.setPen(QColor('#62816b'))
@@ -45,7 +45,7 @@ class EightHourBar(QWidget):
 
 class StudyWidget(QGroupBox):
     def __init__(self, host, selected_day):
-        super().__init__('Study Time • focus + logged breaks / 8.00-hour goal')
+        super().__init__('Study Time')
         self.host, self.selected_day = host, selected_day
         layout = QVBoxLayout(self)
         layout.setSpacing(6)
@@ -69,7 +69,6 @@ class StudyWidget(QGroupBox):
         for control in (self.focus_button,self.break_button,self.remove_focus_button,self.remove_break_button):
             actions.addWidget(control)
         layout.addLayout(actions)
-        layout.addWidget(label('Eight fixed sections, 1.00 h each. Unused credit does not count; daily balance never carries forward.',True))
 
     def apply(self,method):
         day = self.selected_day()

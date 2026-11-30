@@ -1,0 +1,246 @@
+"""Validated full backups and resumable restores of the three current owners."""
+from contextlib import closing, ExitStack
+from datetime import date, datetime, timezone
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+from zipfile import ZipFile, ZIP_DEFLATED, BadZipFile
+
+from PySide6.QtCore import QLockFile
+from .calendar_store import CalendarStore, StoreError
+from .habit_store import HabitStore
+from .preferences import Preferences
+from .storage_migration import fingerprint, sync_directory, write_manifest
+
+DATABASES=('calendar.sqlite3','habits.sqlite3','settings.sqlite3')
+MAX_BYTES=512*1024*1024
+
+
+def database_paths(directory):
+    return {name:Path(directory)/name for name in DATABASES}
+
+
+def file_hash(path):
+    digest=hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda:stream.read(1024*1024),b''):digest.update(block)
+    return digest.hexdigest()
+
+
+def validate_owner(name,path):
+    """Validate the supported schema and data on an isolated copy, then close it."""
+    fingerprint(path)
+    with closing(sqlite3.connect(path)) as reader:
+        version=reader.execute('PRAGMA user_version').fetchone()[0]
+        tables={row[0] for row in reader.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        if reader.execute("SELECT 1 FROM sqlite_master WHERE type IN ('view','trigger')").fetchone():
+            raise StoreError('Backup contains unsupported views or triggers.')
+    expected={'calendar.sqlite3':{'calendar_events','calendar_exclusions','calendar_overrides','calendar_legacy_entries'},
+              'habits.sqlite3':{'habit_definitions','habit_daily_logs','habit_logs','legacy_habit_metadata'}|({'habit_targets'} if version==2 else set()),
+              'settings.sqlite3':{'preferences'}}
+    if tables!=expected[name]:raise StoreError(f'Unrecognized tables in {name}.')
+    if name=='calendar.sqlite3':
+        if version!=7:raise StoreError('Unsupported Calendar backup version.')
+        store=CalendarStore(path,_staged=True)
+        try:store.list_entries()
+        finally:store.close()
+    elif name=='habits.sqlite3':
+        if version not in (1,2):raise StoreError('Unsupported Habits backup version.')
+        store=HabitStore(path,_staged=True)
+        try:
+            definitions=store.list_habits()
+            if 'study' not in {h.id for h in definitions}:raise StoreError('Backup is missing Study Time.')
+            for h in definitions:
+                if h.id=='study':
+                    if (h.kind,h.goal,h.unit)!=('study',480,'minutes'):raise StoreError('Invalid linked study configuration.')
+                else:store._validate_habit(h.name,h.kind,h.goal)
+                if h.term not in ('long','short'):raise StoreError('Invalid habit group.')
+            for row in store.connection.execute('SELECT * FROM habit_logs'):
+                date.fromisoformat(row['log_date'])
+                if not math.isfinite(row['value']) or row['value']<0:raise StoreError('Invalid habit amount.')
+            for row in store.connection.execute('SELECT * FROM habit_daily_logs'):
+                date.fromisoformat(row['log_date'])
+                if any(type(row[key]) is not int or row[key]<0 for key in ('focused_minutes','break_minutes')):
+                    raise StoreError('Invalid raw study minutes.')
+            for row in store.connection.execute('SELECT * FROM habit_targets'):
+                date.fromisoformat(row['effective_date'])
+                if not math.isfinite(row['goal']) or row['goal']<=0:raise StoreError('Invalid habit target.')
+                if row['kind']=='check' and row['goal']!=1:raise StoreError('Invalid check-in target.')
+                if row['habit_id']!='study' and row['kind'] not in ('check','quantity'):raise StoreError('Invalid habit target type.')
+                if row['habit_id']=='study' and (row['kind'],row['goal'],row['unit'])!=('study',480,'minutes'):
+                    raise StoreError('Invalid linked study target.')
+            # The target timeline must be present for every definition.
+            if any(not store.connection.execute('SELECT 1 FROM habit_targets WHERE habit_id=?',(h.id,)).fetchone() for h in definitions):
+                raise StoreError('Backup has incomplete habit target history.')
+        finally:store.close()
+    elif name=='settings.sqlite3':
+        store=Preferences(path)
+        try:
+            store.tab_order();store.hidden_tabs();store.dashboard_layout()
+            for row in store.connection.execute('SELECT value FROM preferences'):json.loads(row[0])
+        finally:store.close()
+    else:raise StoreError('Unknown backup owner.')
+    fingerprint(path)
+
+
+def validate_archive(archive,directory):
+    """Extract only whitelisted files; verify bytes, records, and all preferences."""
+    directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)
+    if any(directory.iterdir()):raise StoreError('Backup validation requires an empty working directory.')
+    try:
+        with ZipFile(archive,'r') as bundle:
+            entries=bundle.infolist()
+            if len(entries)!=4 or {e.filename for e in entries}!=set(DATABASES)|{'manifest.json'}:
+                raise StoreError('A full backup must contain exactly Calendar, Habits, settings, and its manifest.')
+            if sum(e.file_size for e in entries)>MAX_BYTES or any(e.flag_bits&1 for e in entries):
+                raise StoreError('Backup is too large or encrypted.')
+            if bundle.getinfo('manifest.json').file_size>65536:raise StoreError('Invalid backup manifest.')
+            manifest=json.loads(bundle.read('manifest.json'))
+            if (not isinstance(manifest,dict) or manifest.get('format')!=1 or manifest.get('application')!='LifeDashboard'
+                    or not isinstance(manifest.get('files'),dict) or set(manifest['files'])!=set(DATABASES)):
+                raise StoreError('Unrecognized full-backup format.')
+            for name in DATABASES:
+                path=directory/name
+                with bundle.open(name) as source,path.open('wb') as target:
+                    total=0
+                    while block:=source.read(1024*1024):
+                        total+=len(block)
+                        if total>MAX_BYTES:raise StoreError('Backup exceeds the size limit.')
+                        target.write(block)
+                info=manifest['files'][name]
+                if file_hash(path)!=info['sha256'] or fingerprint(path)!=info['records']:
+                    raise StoreError(f'Backup verification failed for {name}.')
+                validate_owner(name,path)
+            return manifest
+    except (BadZipFile,sqlite3.Error,ValueError,KeyError,TypeError,RuntimeError) as exc:
+        raise StoreError(f'Invalid LifeDashboard backup: {exc}') from exc
+
+
+def operation_lock(directory):
+    lock=QLockFile(str(Path(directory)/'.data-recovery.lock'))
+    if not lock.tryLock(10000):raise StoreError('Another backup or restore is running. Try again after it finishes.')
+    return lock
+
+
+def create_backup(directory,destination,*,_locked=False):
+    directory=Path(directory);destination=Path(destination)
+    paths=database_paths(directory)
+    if destination.resolve() in {p.resolve() for p in paths.values()}:raise ValueError('Choose a backup file, not a database file.')
+    if any(not p.is_file() for p in paths.values()):raise StoreError('A data file is missing; no partial backup was made.')
+    lock=None if _locked else operation_lock(directory)
+    temporary=destination.with_name(f'.{destination.name}.{uuid4().hex}.tmp')
+    try:
+        destination.parent.mkdir(parents=True,exist_ok=True)
+        with TemporaryDirectory(prefix='lifedashboard-backup-') as work,ExitStack() as guards:
+            work=Path(work)
+            # Freeze all writers at one coherent point. Backup through separate
+            # readers; backing up a connection's own write transaction can hang.
+            for path in paths.values():
+                guard=guards.enter_context(closing(sqlite3.connect(path,isolation_level=None,timeout=10)))
+                guard.execute('BEGIN IMMEDIATE')
+            files={}
+            for name,path in paths.items():
+                snapshot=work/name
+                with closing(sqlite3.connect(path)) as reader,closing(sqlite3.connect(snapshot)) as target:
+                    reader.backup(target)
+                files[name]={'sha256':file_hash(snapshot),'records':fingerprint(snapshot)}
+            manifest={'application':'LifeDashboard','format':1,'created_at':datetime.now(timezone.utc).isoformat(),'files':files}
+            with ZipFile(temporary,'w',ZIP_DEFLATED) as bundle:
+                bundle.writestr('manifest.json',json.dumps(manifest,indent=2))
+                for name in DATABASES:bundle.write(work/name,name)
+            with TemporaryDirectory(prefix='lifedashboard-verify-') as verify:
+                validate_archive(temporary,verify)
+            with temporary.open('rb') as stream:os.fsync(stream.fileno())
+            os.replace(temporary,destination);sync_directory(destination.parent)
+        return destination
+    finally:
+        temporary.unlink(missing_ok=True)
+        if lock is not None:lock.unlock()
+
+
+def _finish_restore(directory,manifest_path,manifest):
+    if (not isinstance(manifest,dict) or manifest.get('format')!=1 or manifest.get('phase')!='prepared'
+            or not isinstance(manifest.get('files'),dict) or set(manifest['files'])!=set(DATABASES)):
+        raise StoreError('Unrecognized restore state; data was not reset.')
+    safety=directory/manifest['safety_backup']
+    if safety.name!=manifest['safety_backup'] or not safety.is_file() or file_hash(safety)!=manifest['safety_hash']:
+        raise StoreError('The pre-restore backup is missing or changed. Restore stopped.')
+    # Verify every candidate before installing any new half. On resumption,
+    # already installed candidates are recognized, never overwritten again.
+    for name,entry in manifest['files'].items():
+        if Path(entry['staged']).name!=entry['staged']:raise StoreError('Invalid restore path.')
+        staged=directory/entry['staged'];target=directory/name
+        if target.exists() and fingerprint(target)==entry['verified']:continue
+        if not target.exists() or fingerprint(target)!=entry['previous']:
+            raise StoreError('Current data changed during restore. It was not overwritten; the safety backup is retained.')
+        if not staged.exists() or fingerprint(staged)!=entry['verified']:
+            raise StoreError('Verified restore staging is missing or changed. The safety backup is retained.')
+    # Refuse live WAL users and flush/remove sidecars before replacing main files.
+    for name,entry in manifest['files'].items():
+        target=directory/name
+        if fingerprint(target)==entry['verified']:continue
+        try:
+            with closing(sqlite3.connect(target,isolation_level=None,timeout=1)) as connection:
+                if connection.execute('PRAGMA journal_mode=DELETE').fetchone()[0]!='delete':
+                    raise StoreError('Close other LifeDashboard instances before restoring.')
+                connection.execute('BEGIN EXCLUSIVE');connection.execute('ROLLBACK')
+        except sqlite3.OperationalError as exc:
+            raise StoreError('Close other LifeDashboard instances and reopen to finish restoring. The safety backup is retained.') from exc
+    for name,entry in manifest['files'].items():
+        target=directory/name
+        if fingerprint(target)==entry['verified']:continue
+        if fingerprint(target)!=entry['previous']:
+            raise StoreError('Current data changed during restore. It was not overwritten.')
+        os.replace(directory/entry['staged'],target);sync_directory(directory)
+        if fingerprint(target)!=entry['verified']:raise StoreError('Installed restore verification failed; the safety backup is retained.')
+    manifest['phase']='complete';write_manifest(manifest_path,manifest)
+
+
+def resume_restore(directory):
+    directory=Path(directory);manifest_path=directory/'storage-restore.json'
+    if not manifest_path.exists():return
+    lock=operation_lock(directory)
+    try:
+        manifest=json.loads(manifest_path.read_text(encoding='utf-8'))
+        if not isinstance(manifest,dict) or manifest.get('format')!=1:raise StoreError('Unrecognized restore state.')
+        if manifest.get('phase')=='complete':
+            if any(not (directory/name).exists() for name in DATABASES):
+                raise StoreError('A restored database is missing. No empty replacement was created.')
+        else:_finish_restore(directory,manifest_path,manifest)
+    finally:lock.unlock()
+
+
+def restore_backup(archive,directory,close_current):
+    """Validate first, protect current records, then close handles and install."""
+    directory=Path(directory);lock=operation_lock(directory)
+    persistent=[];prepared=False
+    try:
+        with TemporaryDirectory(prefix='lifedashboard-restore-') as work:
+            validate_archive(archive,work)
+            paths=database_paths(directory)
+            if any(not p.is_file() for p in paths.values()):raise StoreError('Current data is incomplete. Restore was not started.')
+            safety=directory/f'LifeDashboard-before-restore-{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:8]}.ldbackup'
+            create_backup(directory,safety,_locked=True)
+            with ZipFile(safety) as bundle:
+                protected=json.loads(bundle.read('manifest.json'))['files']
+            files={};token=uuid4().hex
+            for name,path in paths.items():
+                staged=directory/f'.restore-{token}-{name}'
+                with closing(sqlite3.connect(Path(work)/name)) as source,closing(sqlite3.connect(staged)) as destination:
+                    source.backup(destination)
+                persistent.append(staged)
+                files[name]={'staged':staged.name,'verified':fingerprint(staged),'previous':protected[name]['records']}
+            manifest={'format':1,'phase':'prepared','safety_backup':safety.name,'safety_hash':file_hash(safety),'files':files}
+            write_manifest(directory/'storage-restore.json',manifest);prepared=True
+            close_current()
+            _finish_restore(directory,directory/'storage-restore.json',manifest)
+            return safety
+    finally:
+        if not prepared:
+            for path in persistent:path.unlink(missing_ok=True)
+        lock.unlock()

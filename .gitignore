@@ -34,3 +34,9 @@ htmlcov/
 *.sqlite3-journal
 storage-split.json*
 .storage-migration.lock
+
+# Full local backups and recovery state
+*.ldbackup
+*.ldbackup.*.tmp
+storage-restore.json*
+.data-recovery.lock

@@ -1,6 +1,6 @@
 """Habits-owned schema, independent of calendar schema versions."""
-HABIT_SCHEMA_VERSION = 1
-HABIT_TABLES = ('habit_definitions', 'habit_daily_logs', 'habit_logs', 'legacy_habit_metadata')
+HABIT_SCHEMA_VERSION = 2
+HABIT_TABLES = ('habit_definitions', 'habit_daily_logs', 'habit_logs', 'legacy_habit_metadata', 'habit_targets')
 SCHEMA = (
     """CREATE TABLE habit_definitions (
         id TEXT PRIMARY KEY, name TEXT NOT NULL CHECK(trim(name)!=''),
@@ -35,3 +35,29 @@ SCHEMA = (
         original_name TEXT NOT NULL, was_archived INTEGER NOT NULL
     )""",
 )
+
+TARGET_SCHEMA = """CREATE TABLE habit_targets (
+    habit_id TEXT NOT NULL REFERENCES habit_definitions(id) ON DELETE CASCADE,
+    effective_date TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('study','check','quantity')),
+    goal REAL NOT NULL CHECK(goal>0), unit TEXT NOT NULL,
+    PRIMARY KEY(habit_id,effective_date)
+)"""
+
+
+def seed_target_history(connection):
+    """Retain v1 completion results, including older recorded targets/types."""
+    connection.execute("""INSERT INTO habit_targets SELECT id,created_on,kind,goal,unit
+                          FROM habit_definitions WHERE true ON CONFLICT DO NOTHING""")
+    # Restore the definition after each old recorded day, then give the saved
+    # day's own metadata precedence. Adjacent logged days therefore stay exact.
+    connection.execute("""INSERT INTO habit_targets
+        SELECT l.habit_id,date(l.log_date,'+1 day'),d.kind,d.goal,d.unit
+        FROM habit_logs l JOIN habit_definitions d ON d.id=l.habit_id
+        WHERE date(l.log_date,'+1 day') IS NOT NULL ON CONFLICT DO NOTHING""")
+    connection.execute("""INSERT INTO habit_targets
+        SELECT l.habit_id,l.log_date,COALESCE(l.recorded_kind,d.kind),
+               COALESCE(l.recorded_goal,d.goal),COALESCE(l.recorded_unit,d.unit)
+        FROM habit_logs l JOIN habit_definitions d ON d.id=l.habit_id WHERE true
+        ON CONFLICT(habit_id,effective_date) DO UPDATE SET
+        kind=excluded.kind,goal=excluded.goal,unit=excluded.unit""")

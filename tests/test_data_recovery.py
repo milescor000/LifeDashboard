@@ -1,0 +1,148 @@
+"""Full backups are verified before replacement and recover interrupted installs."""
+from contextlib import closing
+from datetime import date,timedelta
+import json
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile,ZIP_DEFLATED
+
+from life_dashboard.calendar_store import CalendarStore,CalendarEntry,StoreError
+from life_dashboard.habit_store import HabitStore
+from life_dashboard.preferences import Preferences
+from life_dashboard.state import OccurrenceOverride
+from life_dashboard.storage_migration import fingerprint
+from life_dashboard.data_recovery import create_backup,restore_backup,validate_archive,file_hash,DATABASES
+
+
+class RecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=TemporaryDirectory();self.root=Path(self.temp.name);self.opened=[]
+        self.open_stores();self.day=date.today()
+        entry=CalendarEntry('Saved recurring',self.day,self.day,'Weekly','09:00')
+        entry.excluded.add(self.day+timedelta(days=7))
+        entry.overrides[self.day]=OccurrenceOverride(self.day+timedelta(days=1),'')
+        self.cal.save(entry)
+        self.hab.log_focus(self.day);self.hab.log_break(self.day)
+        h=self.hab.add_habit('Precise','quantity',8.123456789,'hours','short')
+        self.hab.set_habit_value(h,self.day,8.987654321)
+        self.prefs.save_hidden_tabs(['Calendar'])
+        self.prefs.save_dashboard_layout([{'id':'schedule','visible':False},{'id':'study','visible':True}])
+        self.archive=self.root/'saved.ldbackup'
+        self.expected=self.snapshot()
+        create_backup(self.root,self.archive)
+
+    def open_stores(self):
+        self.cal=CalendarStore(self.root/'calendar.sqlite3');self.hab=HabitStore(self.root/'habits.sqlite3');self.prefs=Preferences(self.root/'settings.sqlite3')
+        self.opened.extend((self.cal,self.hab,self.prefs))
+
+    def close_stores(self):
+        for s in self.opened:s.close()
+
+    def tearDown(self):self.close_stores();self.temp.cleanup()
+
+    def snapshot(self):return {name:fingerprint(self.root/name) for name in DATABASES}
+
+    def mutate(self):
+        self.hab.log_focus(self.day)
+        self.cal.save(CalendarEntry('Later record',self.day,self.day,'Homework'))
+        self.prefs.save_hidden_tabs([])
+
+    def test_round_trip_preserves_exact_calendar_habits_and_all_preferences(self):
+        self.mutate();previous=self.snapshot()
+        safety=restore_backup(self.archive,self.root,self.close_stores)
+        self.assertEqual(self.snapshot(),self.expected)
+        self.assertTrue(safety.exists())
+        with TemporaryDirectory() as verify:
+            validate_archive(safety,verify)
+            self.assertEqual({name:fingerprint(Path(verify)/name) for name in DATABASES},previous)
+        self.open_stores()
+        self.assertEqual(self.hab.get_day(self.day).credited,60)
+        self.assertEqual(self.prefs.hidden_tabs(),['Calendar'])
+        self.assertEqual(self.prefs.dashboard_layout()[0],{'id':'schedule','visible':False})
+        h=next(h for h in self.hab.list_habits() if h.name=='Precise')
+        self.assertEqual(self.hab.habit_value(h,self.day),8.987654321)
+        self.assertEqual(self.hab.target_for_day(h,self.day)['goal'],8.123456789)
+
+    def test_corrupt_archive_never_touches_current_data_or_closes_stores(self):
+        invalid=self.root/'bad.ldbackup';invalid.write_bytes(b'not a backup')
+        self.mutate();current=self.snapshot();close=unittest.mock.Mock()
+        with self.assertRaises(StoreError):restore_backup(invalid,self.root,close)
+        close.assert_not_called();self.assertEqual(self.snapshot(),current)
+        self.assertFalse(list(self.root.glob('LifeDashboard-before-restore-*.ldbackup')))
+
+    def rebuild_archive(self,path,files,manifest):
+        with ZipFile(path,'w',ZIP_DEFLATED) as z:
+            z.writestr('manifest.json',json.dumps(manifest))
+            for name in DATABASES:z.write(files/name,name)
+
+    def test_checksummed_but_invalid_settings_are_rejected(self):
+        with TemporaryDirectory() as work:
+            work=Path(work);manifest=validate_archive(self.archive,work)
+            settings=work/'settings.sqlite3'
+            with closing(sqlite3.connect(settings,isolation_level=None)) as c:
+                c.execute("INSERT INTO preferences VALUES('hidden_tabs',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(['Dashboard']),))
+            manifest['files']['settings.sqlite3']={'sha256':file_hash(settings),'records':fingerprint(settings)}
+            invalid=self.root/'wrong-settings.ldbackup';self.rebuild_archive(invalid,work,manifest)
+            current=self.snapshot()
+            with self.assertRaises(StoreError):restore_backup(invalid,self.root,self.close_stores)
+            self.assertEqual(self.snapshot(),current)
+
+    def test_no_partial_restore_or_path_traversal_archives(self):
+        invalid=self.root/'partial.ldbackup'
+        with ZipFile(invalid,'w') as z:
+            z.writestr('../escape.txt','no');z.writestr('manifest.json','{}')
+        current=self.snapshot()
+        with self.assertRaises(StoreError):restore_backup(invalid,self.root,self.close_stores)
+        self.assertEqual(self.snapshot(),current);self.assertFalse((self.root.parent/'escape.txt').exists())
+
+    def test_interrupted_restore_resumes_before_normal_stores_open(self):
+        self.mutate();previous=self.snapshot()
+        import os
+        original=os.replace
+        def fail_habits(source,target):
+            if Path(target)==self.root/'habits.sqlite3':raise OSError('simulated interruption')
+            return original(source,target)
+        with patch('life_dashboard.data_recovery.os.replace',side_effect=fail_habits):
+            with self.assertRaises(OSError):restore_backup(self.archive,self.root,self.close_stores)
+        self.assertEqual(json.loads((self.root/'storage-restore.json').read_text())['phase'],'prepared')
+        # CalendarStore prepares recovery before allowing any normal owner access.
+        self.open_stores()
+        self.assertEqual(self.snapshot(),self.expected)
+        self.assertEqual(json.loads((self.root/'storage-restore.json').read_text())['phase'],'complete')
+        safety=next(self.root.glob('LifeDashboard-before-restore-*.ldbackup'))
+        with TemporaryDirectory() as work:
+            validate_archive(safety,work)
+            self.assertEqual({name:fingerprint(Path(work)/name) for name in DATABASES},previous)
+        self.hab.log_focus(self.day);later=fingerprint(self.root/'habits.sqlite3')
+        self.close_stores();self.open_stores()
+        self.assertEqual(fingerprint(self.root/'habits.sqlite3'),later)
+
+    def test_newer_current_data_is_refused_instead_of_overwritten(self):
+        self.mutate()
+        def external_old_app_write():
+            self.close_stores()
+            with closing(sqlite3.connect(self.root/'calendar.sqlite3',isolation_level=None)) as c:
+                c.execute("UPDATE calendar_events SET title='External write'")
+        with self.assertRaisesRegex(StoreError,'changed during restore'):
+            restore_backup(self.archive,self.root,external_old_app_write)
+        with closing(sqlite3.connect(self.root/'calendar.sqlite3')) as c:
+            self.assertEqual({r[0] for r in c.execute('SELECT title FROM calendar_events')},{'External write'})
+        self.assertTrue(list(self.root.glob('LifeDashboard-before-restore-*.ldbackup')))
+
+    def test_failed_backup_keeps_existing_archive_and_all_data(self):
+        archive_before=self.archive.read_bytes();current=self.snapshot()
+        with patch('life_dashboard.data_recovery.ZipFile.write',side_effect=OSError('disk full')):
+            with self.assertRaises(OSError):create_backup(self.root,self.archive)
+        self.assertEqual(self.archive.read_bytes(),archive_before);self.assertEqual(self.snapshot(),current)
+
+    def test_validation_cannot_overwrite_an_existing_profile(self):
+        current=self.snapshot()
+        with self.assertRaisesRegex(StoreError,'empty working directory'):
+            validate_archive(self.archive,self.root)
+        self.assertEqual(self.snapshot(),current)
+
+
+if __name__=='__main__':unittest.main()
