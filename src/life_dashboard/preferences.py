@@ -3,7 +3,7 @@ import json
 from .calendar_store import StoreError, database_path
 from .sqlite_store import SQLiteStore
 
-TAB_IDS = ('Dashboard','Calendar','Habits')
+TAB_IDS = ('Dashboard','Calendar','Habits','Macro Tracker')
 
 
 class Preferences(SQLiteStore):
@@ -27,13 +27,16 @@ class Preferences(SQLiteStore):
         if row is None:
             return list(TAB_IDS)
         order = json.loads(row[0])
-        if not isinstance(order,list) or len(order)!=3 or any(not isinstance(name,str) for name in order) or set(order)!=set(TAB_IDS) or order[0]!='Dashboard':
+        if isinstance(order,list) and len(order)==3 and set(order)==set(TAB_IDS[:3]) and order[0]=='Dashboard':
+            order=order+['Macro Tracker']
+            self.save_tab_order(order)
+        if not isinstance(order,list) or len(order)!=len(TAB_IDS) or any(not isinstance(name,str) for name in order) or set(order)!=set(TAB_IDS) or order[0]!='Dashboard':
             raise StoreError('Invalid saved tab order. Settings were not reset.')
         return order
 
     def save_tab_order(self,order):
-        if len(order)!=3 or any(not isinstance(name,str) for name in order) or set(order)!=set(TAB_IDS) or order[0]!='Dashboard':
-            raise ValueError('Dashboard stays first; reorder Calendar and Habits below it.')
+        if len(order)!=len(TAB_IDS) or any(not isinstance(name,str) for name in order) or set(order)!=set(TAB_IDS) or order[0]!='Dashboard':
+            raise ValueError('Dashboard stays first; reorder the other tabs below it.')
         with self.transaction():
             self.connection.execute("INSERT INTO preferences VALUES('tab_order',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(order),))
 

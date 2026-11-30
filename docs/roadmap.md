@@ -1,7 +1,7 @@
 # Roadmap
 
-This roadmap tracks the application currently on `main`: Dashboard, Calendar,
-and Habits. It records implemented milestones and maintenance of that scope.
+This roadmap tracks the `feature/macro-tracking` prototype: Dashboard, Calendar,
+Habits, and Macro Tracker. It records implemented milestones and the next review.
 Detailed behavior is in [requirements](requirements.md); setup and manual
 review steps are in [README](../README.md).
 
@@ -30,31 +30,47 @@ review steps are in [README](../README.md).
 
 ## Implemented Habits
 
-- [x] Study Time and Scripture Study defaults, custom check-in/numeric habits,
-  and a visible 20-habit limit.
+- [x] Study Time, Scripture Study, three linked macro-goal habits, custom
+  check-in/numeric habits, and a visible 20-habit limit.
 - [x] Full monthly grid fitting 31 dates and 20 rows without scrolling at
   supported sizes; month navigation and automatic local month rollover.
-- [x] Creation-date blanks, editable prior tracked days, read-only future days,
-  and visible completion status.
+- [x] Creation-date blanks, today/yesterday editing, locked older dates counted
+  as unfulfilled, unavailable future days, and visible completion status.
 - [x] Effective-dated targets/types/units that preserve earlier outcomes and
   correctly govern edits to prior amounts.
 - [x] Saved white long-term / blue short-term groups and within-group drag order.
 - [x] Definition edits preserve history; confirmed deletion removes it.
+- [x] Today/yesterday-only editing; locked empty days count as unfulfilled and
+  future days remain unavailable until they enter the editable window.
+- [x] Binary habit cells explicitly record Completed or Failed; numeric habits
+  retain amount entry and target-based completion.
 - [x] Shared manual focus/break logging and guarded Undo, daily balances, and
   credited time derived from raw logs.
 - [x] Database location control displays the Habits file path.
 
+## Implemented Macro Tracker
+
+- [x] Macro Tracker sidebar tab and matching page heading.
+- [x] Searchable food database seeded from the workbook, with add/edit/delete.
+- [x] Today/yesterday food logging with serving amounts and nutrient totals;
+  older and future dates are locked.
+- [x] Starting goals of 1,900–2,100 calories, at least 152 g protein, and at
+  most 20 g added sugar, adjustable from the tab.
+- [x] Existing Calorie Goal, Protein Goal, and Sugar Goal habit rows stay
+  linked by ID and update from food logs and effective goal changes.
+- [x] Database location control displays only the Macro Tracker file path.
+
 ## Implemented storage and recovery
 
-- [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 2,
-  and application preferences schema 1.
+- [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 3,
+  Macro Tracker schema 1, and application preferences schema 1.
 - [x] Immediate transactional saves, revision conflict checks, and retained
   precision, identifiers, timestamps, and history.
 - [x] Backed-up, verified compatibility migrations, including separate-file
   migration and effective target history. Recover older saved definitions
   without silently discarding their logs.
-- [x] One validated full-backup/restore flow covering all owner files and UI
-  preferences, with pre-restore safety backups and startup recovery of
+- [x] One validated full-backup/restore flow covering Calendar, Habits, Macro
+  Tracker, and settings/preferences, with pre-restore safety backups and startup recovery of
   interrupted installations.
 - [x] Automated checks for Calendar behavior, study accounting, habit history,
   layout persistence, migration/rollback, backup validation, interrupted
@@ -66,5 +82,5 @@ review steps are in [README](../README.md).
   Calendar entry layout, habit/target edits, drag ordering, and hidden controls.
 - Recheck save/restart, upgrade, and full backup/restore when changing storage
   or the interface. Preserve existing records throughout.
-- Keep these documents aligned with implemented behavior on `main`; revise
+- Keep these documents aligned with implemented behavior on this branch; revise
   scope only when a new change is agreed and implemented.

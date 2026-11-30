@@ -1,8 +1,9 @@
 # LifeDashboard
 
 LifeDashboard is a local desktop app built with Python, PySide6, and Qt Widgets.
-The version on `main` has three tabs: **Dashboard**, **Calendar**, and **Habits**.
-It saves calendar entries, habit history, and interface preferences on the device.
+The `feature/macro-tracking` prototype has four tabs: **Dashboard**, **Calendar**,
+**Habits**, and **Macro Tracker**. It saves calendar entries, habit history, food
+logs, saved foods, goals, and interface preferences locally.
 The interface uses a black background, white text, green accents, and monospaced
 text.
 
@@ -82,10 +83,11 @@ Calendar data file.
 - The monthly grid shows every date and up to 20 habit rows without scrolling,
   including 31-day months at the minimum 1180 × 760 window size. Navigate months
   to review history; the display follows the new month at local rollover.
-- Click a done/not-done cell to toggle it. Double-click a numeric cell to enter
-  its absolute daily amount. Values show completion status and two decimals.
-- Tracking starts on creation. Earlier cells are blank and disabled; past
-  tracked dates remain editable. Future dates are read-only.
+- For done/not-done habits, choose **Completed** or **Failed** in an editable
+  cell. Numeric cells accept an amount and show completion status.
+- Tracking starts on creation. Earlier cells are blank and disabled. Only today
+  and yesterday can be edited; older blank cells count as unfulfilled and future
+  cells remain unavailable until their date enters that window.
 - Click a Study Time cell to open the combined focus/break logger for that date.
   Its credited total comes from the same saved logs as Dashboard.
 - Add/Edit Habit controls name, type, numeric target/unit, and group. **Effective
@@ -96,14 +98,27 @@ Calendar data file.
   group to reorder; edit classification to change groups. Ordering persists.
 - Click a habit name for Edit/Delete. Deletion requires confirmation and removes
   its history. Study Time remains required with the fixed eight-hour goal.
-  The 20-habit limit includes the default Study Time and Scripture Study habits.
+  The 20-habit limit includes Study Time, Scripture Study, and the three linked macro goals.
   Scripture Study starts as a check-in for its 10-minute daily goal.
+
+### Macro Tracker
+
+- Log food for today or yesterday. Search saved foods, choose a serving amount,
+  and add it to the day. Amounts scale calories, protein, and added sugar from
+  each food's saved serving.
+- Edit or delete recent food entries. Older dates and future dates are locked.
+- **Manage foods…** lets you add, edit, and delete saved foods. The initial food
+  database comes from the workbook's Macro Database sheet.
+- Starting goals are 1,900–2,100 calories, at least 152 g protein, and at most
+  20 g added sugar. Goal changes take effect from today forward.
+- Macro totals update the existing Calorie Goal, Protein Goal, and Sugar Goal
+  habits without creating duplicates. A logged zero-nutrient food is still a
+  logged day; a day with no food entries becomes unfulfilled when locked.
 
 ### Sidebar and saved preferences
 
-Dashboard stays visible and first. Drag visible Calendar/Habits tabs below it
-to reorder. **Manage tabs** shows/hides them and remains accessible when both
-are hidden. Hiding a tab preserves its data; Dashboard links can still open its
+Dashboard stays visible and first. Drag visible tabs below it to reorder.
+**Manage tabs** shows/hides them and remains accessible when all other tabs are hidden. Hiding a tab preserves its data; Dashboard links can still open its
 section. Tab visibility/order and Dashboard layout survive restart.
 
 ## Local data
@@ -117,11 +132,12 @@ section. Tab visibility/order and Dashboard layout survive restart.
 | File | Owner | Schema version |
 |---|---|---|
 | `calendar.sqlite3` | Calendar entries and recurring exceptions | 7 |
-| `habits.sqlite3` | Habit definitions, logs, groups/order, and effective targets | 2 |
+| `habits.sqlite3` | Habit definitions, logs, groups/order, and effective targets | 3 |
+| `macro_tracker.sqlite3` | Saved foods, daily entries, goals, and existing habit links | 1 |
 | `settings.sqlite3` | Tab visibility/order and Dashboard layout | 1 |
 
-Calendar and Habits each have a **Database location** button that displays only
-their file path. Dashboard reads those databases and has no separate database.
+Calendar, Habits, and Macro Tracker each have a **Database path** button that
+displays only its file path. Dashboard reads the databases and has no separate database.
 Print all locations without opening or creating files:
 
 ```powershell
@@ -138,8 +154,7 @@ for schemas and compatibility details.
 
 Use **Backup/restore** in the sidebar:
 
-1. **Create full backup…** saves one `.ldbackup` file covering all three databases
-   and saved preferences. The completed archive is verified before it replaces
+1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, and settings/preferences. The completed archive is verified before it replaces
    an existing selected backup file.
 2. **Restore full backup…** validates the selected archive and asks for
    confirmation. Close other LifeDashboard instances first. The app creates a
@@ -163,10 +178,10 @@ git diff --check
 ```
 
 On Windows/a graphical desktop, omit the `QT_QPA_PLATFORM=offscreen` prefix and
-use the installed environment's Python. For a manual check, log and undo study
-periods, edit a prior habit date, change a target's effective date, reorder/hide
-widgets and tabs, then restart. Create and restore a full backup to review the
-recovery flow.
+use the installed environment's Python. For a manual check, try saved-food
+search, adding a food, logging/correcting today and yesterday, confirming older
+and future dates are locked, adjusting a goal, and checking that the three existing
+Habits rows update. Also review backup/restore and restart persistence.
 
 See [requirements](docs/requirements.md), [decisions](docs/decisions.md), and
 [roadmap](docs/roadmap.md) for the current behavior, implementation choices, and

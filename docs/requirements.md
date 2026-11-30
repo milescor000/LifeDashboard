@@ -1,14 +1,14 @@
 # LifeDashboard Requirements
 
-Current implemented behavior of the Python/PySide6 Qt Widgets application on
-`main`. Its tabs are Dashboard, Calendar, and Habits. Launch instructions are
+Current behavior of the Python/PySide6 Qt Widgets application on
+`feature/macro-tracking`. Its tabs are Dashboard, Calendar, Habits, and Macro Tracker. Launch instructions are
 in [README](../README.md); implementation choices are in [decisions](decisions.md).
 
 ## Interface and navigation
 
 - Use a black background, white text, green accents, and readable monospaced
   styling. Keep headings identical to sidebar labels and instructions concise.
-- Keep Dashboard visible and pinned first. Allow Calendar/Habits to be hidden
+- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker to be hidden
   and visible tabs to be drag-reordered below Dashboard.
 - Keep Manage tabs accessible so hidden tabs can be restored. Save visibility
   and complete ordering immediately and restore them after restart.
@@ -99,8 +99,9 @@ text on the dark menu.
 
 ## Habits
 
-- Start with Study Time and Scripture Study. Show the used-slot count and Add
-  Habit. Enforce 20 total for new additions; reject empty/duplicate names.
+- Start with Study Time and Scripture Study; Macro Tracker links three macro goal
+  rows into Habits. Show the used-slot count and Add Habit. Enforce 20 total for
+  new additions; reject empty/duplicate names.
 - Show one row per habit and one column per day of the selected month, all at
   once without scrolling. Support 31 days and 20 rows at the minimum
   1180 × 760 window size. Retain compact readable cells, names, headers, and
@@ -108,23 +109,36 @@ text on the dark menu.
 - Default to the current month, offer previous/current/next navigation, and
   follow the new current month on local month rollover.
 - Track daily from creation. Earlier cells are blank, non-editable, and excluded
-  from missed counts. Past tracked dates remain editable; future dates are read-only.
+  from missed counts. Only today and yesterday are editable. Older dates are locked;
+  an empty habit cell on a locked date counts as unfulfilled. Future dates remain
+  unavailable until they enter the editable window.
 - Distinguish goal met, missed past goal, pending today, and future dates by
   symbols/colors. Do not display textual habit-type labels inside cells.
-- Clicking a check-in toggles done/undone. Double-clicking a numeric cell edits
-  its absolute daily amount and shows its value plus completion status.
+- A check-in cell lets the user explicitly choose Completed or Failed. Editable
+  check-ins can be corrected or cleared. Numeric cells accept an amount only for
+  today or yesterday and determine completion from that date’s target.
 - Add/Edit Habit controls name, tracking type, numeric target, unit, and
   long-term/short-term classification. Show long-term names in white above
   short-term names in blue. Drag names to reorder within each group; persist order.
 - Target/type/unit changes apply from the selected effective date forward,
   replacing later planned targets. Support future effective dates. Preserve
-  earlier applicable targets, completion outcomes, and raw amounts. Editing an
-  earlier amount uses that date's target; name/group edits alone preserve schedules.
+  earlier applicable targets, completion outcomes, and raw amounts. Name/group
+  edits alone preserve schedules.
 - Keep IDs, creation dates, and history on definition edits. Confirm deletion
   before removing the definition and its logs/target history. Study Time remains
   required, with its linked numeric type, unit, and eight-hour target fixed.
 - Clicking a habit name selects its management controls even when all displayed
   cells precede creation. There is no active archiving feature.
+
+### Macro Tracker
+
+- Display a tab titled “Macro Tracker,” with the page heading identical to the sidebar text.
+- Search the saved food database, select a food, enter serving amount (1.00 is the listed serving), and scale its calories, protein, and added sugar.
+- Seed the initial saved-food database from the workbook’s Macro Database sheet. Allow adding, editing, and deleting reusable foods; existing logs preserve their food/nutrient snapshots.
+- Permit food logging, correction, and deletion for today and yesterday only. Older and future dates are locked. A dated food entry with zero nutrient values remains distinct from an empty food log.
+- Start with 1,900–2,100 calories, at least 152 g protein, and at most 20 g added sugar. Goals are adjustable in this tab. Goal changes take effect from the change date forward; earlier goal history and completion outcomes stay unchanged.
+- Link to the existing Calorie Goal, Protein Goal, and Sugar Goal Habits by stable IDs. Do not create duplicates when those definitions already exist. Update their numeric values and completion statuses when food entries or goals change.
+- Show daily totals and goal progress for all three measures. Save Macro Tracker data in `macro_tracker.sqlite3`.
 
 ### Study Time accounting
 
@@ -156,9 +170,9 @@ Use the stable per-user LifeDashboard directory outside the repository:
 | macOS | `~/Library/Application Support/LifeDashboard` |
 | Linux | Absolute `$XDG_DATA_HOME/LifeDashboard`; otherwise `~/.local/share/LifeDashboard` |
 
-- Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; global UI
-  preferences own `settings.sqlite3`. Dashboard reads these owners and has no
-  separate database. Paths do not depend on branch, checkout, or virtual environment.
+- Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker
+  owns `macro_tracker.sqlite3`; global UI preferences own `settings.sqlite3`.
+  Dashboard reads these owners and has no separate database. Paths do not depend on branch, checkout, or virtual environment.
 - Each data tab's Database location button displays its file path only. No
   folder-opening action or global/sidebar location button is provided.
   `python -m life_dashboard --print-db-path` prints all paths without opening files.
@@ -173,7 +187,8 @@ Each file has its own `PRAGMA user_version`.
 | File/version | Tables and purpose |
 |---|---|
 | Calendar 7 | `calendar_events`: IDs, titles, category, dates, optional time, urgency, revisions/timestamps. `calendar_exclusions` and `calendar_overrides`: removed/moved/time-adjusted occurrences. `calendar_legacy_entries`: retained migration recovery snapshots. |
-| Habits 2 | `habit_definitions`: identity, name, configuration, creation date, classification/order, revisions/timestamps. `habit_daily_logs`: raw focus/break counters and stored Scripture check-in field. `habit_logs`: dated amounts and recorded metadata. `habit_targets`: effective dates/types/targets/units. `legacy_habit_metadata`: retained recovery names/flags. |
+| Habits 3 | `habit_definitions`: identity, name, configuration, creation date, classification/order, revisions/timestamps. `habit_daily_logs`: raw focus/break counters and stored Scripture check-in field. `habit_logs`: dated amounts and recorded metadata. `habit_targets`: effective dates/types/targets/units. `legacy_habit_metadata`: retained recovery names/flags. |
+| Macro Tracker 1 | `macro_foods`: reusable foods and serving nutrients. `macro_entries`: dated serving amounts and nutrient snapshots. `macro_goals`: effective-dated daily thresholds. `macro_habit_links`: stable IDs for the existing three Habits goals. |
 | Settings 1 | `preferences`: JSON values for tab order, hidden tabs, and Dashboard widget order/visibility. |
 
 Enforce foreign keys. Calendar children refer to stable event IDs; recurring
@@ -193,9 +208,9 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
   backup and staged separate files. Compare records and check integrity/foreign
   keys before switching; retain the original backup. `storage-split.json`
   records interrupted installation for startup recovery.
-- Habits version 1 upgrades by adding the effective target timeline, seeded
-  from existing definitions and recorded metadata. Back up first; leave the
-  original definition/log tables unchanged and roll back failures.
+- Habits versions 1 and 2 upgrade to schema 3 with a verified backup. Add the
+  effective target rules, seeded from existing definitions and recorded
+  metadata. Preserve original values and roll back failures.
 - Recover formerly archived habits with their history. Preserve original names
   in metadata when duplicate recovered names need suffixes. Retain an over-limit
   recovered collection intact and block adding until its total is below 20.
@@ -205,7 +220,7 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
 ### Full backup and restore
 
 - Keep Backup/restore accessible in the sidebar. Create one `.ldbackup` ZIP
-  archive covering all three databases and all saved preferences.
+  archive covering Calendar, Habits, Macro Tracker, and settings/preferences.
 - Pause writers for coherent SQLite snapshots. Include a manifest, SHA-256
   checksums, and record fingerprints; verify before replacing a selected backup.
 - Validate complete archive contents, supported owner schemas, records,

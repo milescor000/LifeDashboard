@@ -11,10 +11,13 @@ from zipfile import ZipFile,ZIP_DEFLATED
 
 from life_dashboard.calendar_store import CalendarStore,CalendarEntry,StoreError
 from life_dashboard.habit_store import HabitStore
+from life_dashboard.macro_store import MacroStore
+from life_dashboard.macro_service import MacroService
 from life_dashboard.preferences import Preferences
 from life_dashboard.state import OccurrenceOverride
 from life_dashboard.storage_migration import fingerprint
 from life_dashboard.data_recovery import create_backup,restore_backup,validate_archive,file_hash,DATABASES
+from life_dashboard.data_recovery import LEGACY_DATABASES
 
 
 class RecoveryTests(unittest.TestCase):
@@ -28,6 +31,7 @@ class RecoveryTests(unittest.TestCase):
         self.hab.log_focus(self.day);self.hab.log_break(self.day)
         h=self.hab.add_habit('Precise','quantity',8.123456789,'hours','short')
         self.hab.set_habit_value(h,self.day,8.987654321)
+        self.service.add_entry(self.day,self.macro.list_foods('Banana')[0],1.5)
         self.prefs.save_hidden_tabs(['Calendar'])
         self.prefs.save_dashboard_layout([{'id':'schedule','visible':False},{'id':'study','visible':True}])
         self.archive=self.root/'saved.ldbackup'
@@ -36,7 +40,8 @@ class RecoveryTests(unittest.TestCase):
 
     def open_stores(self):
         self.cal=CalendarStore(self.root/'calendar.sqlite3');self.hab=HabitStore(self.root/'habits.sqlite3');self.prefs=Preferences(self.root/'settings.sqlite3')
-        self.opened.extend((self.cal,self.hab,self.prefs))
+        self.macro=MacroStore(self.root/'macro_tracker.sqlite3');self.service=MacroService(self.macro,self.hab)
+        self.opened.extend((self.cal,self.hab,self.prefs,self.macro))
 
     def close_stores(self):
         for s in self.opened:s.close()
@@ -143,6 +148,28 @@ class RecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(StoreError,'empty working directory'):
             validate_archive(self.archive,self.root)
         self.assertEqual(self.snapshot(),current)
+
+    def test_legacy_three_database_backup_gets_a_seeded_macro_database(self):
+        with TemporaryDirectory() as workdir:
+            work=Path(workdir);files={}
+            for name in LEGACY_DATABASES:
+                files[name]=work/name
+                with closing(sqlite3.connect(self.root/name)) as source,closing(sqlite3.connect(files[name])) as target:
+                    source.backup(target)
+            with closing(sqlite3.connect(files['settings.sqlite3'])) as settings:
+                settings.execute("UPDATE preferences SET value=? WHERE key='tab_order'",(json.dumps(['Dashboard','Calendar','Habits']),))
+            info={name:{'sha256':file_hash(path),'records':fingerprint(path)} for name,path in files.items()}
+            legacy=work/'legacy.ldbackup'
+            with ZipFile(legacy,'w',ZIP_DEFLATED) as bundle:
+                bundle.writestr('manifest.json',json.dumps({'application':'LifeDashboard','format':1,'created_at':'legacy','files':info}))
+                for name,path in files.items():bundle.write(path,name)
+            with TemporaryDirectory() as verify:
+                validate_archive(legacy,verify)
+                self.assertTrue((Path(verify)/'macro_tracker.sqlite3').is_file())
+            restore_backup(legacy,self.root,self.close_stores)
+            self.open_stores()
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker'])
+            self.assertEqual(len(self.macro.list_foods()),35)
 
 
 if __name__=='__main__':unittest.main()

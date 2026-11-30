@@ -14,10 +14,12 @@ from zipfile import ZipFile, ZIP_DEFLATED, BadZipFile
 from PySide6.QtCore import QLockFile
 from .calendar_store import CalendarStore, StoreError
 from .habit_store import HabitStore
+from .macro_store import MacroStore
 from .preferences import Preferences
 from .storage_migration import fingerprint, sync_directory, write_manifest
 
-DATABASES=('calendar.sqlite3','habits.sqlite3','settings.sqlite3')
+LEGACY_DATABASES=('calendar.sqlite3','habits.sqlite3','settings.sqlite3')
+DATABASES=('calendar.sqlite3','habits.sqlite3','macro_tracker.sqlite3','settings.sqlite3')
 MAX_BYTES=512*1024*1024
 
 
@@ -41,7 +43,8 @@ def validate_owner(name,path):
         if reader.execute("SELECT 1 FROM sqlite_master WHERE type IN ('view','trigger')").fetchone():
             raise StoreError('Backup contains unsupported views or triggers.')
     expected={'calendar.sqlite3':{'calendar_events','calendar_exclusions','calendar_overrides','calendar_legacy_entries'},
-              'habits.sqlite3':{'habit_definitions','habit_daily_logs','habit_logs','legacy_habit_metadata'}|({'habit_targets'} if version==2 else set()),
+              'habits.sqlite3':{'habit_definitions','habit_daily_logs','habit_logs','legacy_habit_metadata'}|({'habit_targets'} if version>=2 else set()),
+              'macro_tracker.sqlite3':{'macro_foods','macro_entries','macro_goals','macro_habit_links'},
               'settings.sqlite3':{'preferences'}}
     if tables!=expected[name]:raise StoreError(f'Unrecognized tables in {name}.')
     if name=='calendar.sqlite3':
@@ -50,7 +53,7 @@ def validate_owner(name,path):
         try:store.list_entries()
         finally:store.close()
     elif name=='habits.sqlite3':
-        if version not in (1,2):raise StoreError('Unsupported Habits backup version.')
+        if version not in (1,2,3):raise StoreError('Unsupported Habits backup version.')
         store=HabitStore(path,_staged=True)
         try:
             definitions=store.list_habits()
@@ -58,7 +61,7 @@ def validate_owner(name,path):
             for h in definitions:
                 if h.id=='study':
                     if (h.kind,h.goal,h.unit)!=('study',480,'minutes'):raise StoreError('Invalid linked study configuration.')
-                else:store._validate_habit(h.name,h.kind,h.goal)
+                else:store._validate_habit(h.name,h.kind,h.goal,h.goal_mode,h.goal_max)
                 if h.term not in ('long','short'):raise StoreError('Invalid habit group.')
             for row in store.connection.execute('SELECT * FROM habit_logs'):
                 date.fromisoformat(row['log_date'])
@@ -78,6 +81,20 @@ def validate_owner(name,path):
             if any(not store.connection.execute('SELECT 1 FROM habit_targets WHERE habit_id=?',(h.id,)).fetchone() for h in definitions):
                 raise StoreError('Backup has incomplete habit target history.')
         finally:store.close()
+    elif name=='macro_tracker.sqlite3':
+        if version!=1:raise StoreError('Unsupported Macro Tracker backup version.')
+        store=MacroStore(path)
+        try:
+            for food in store.list_foods():
+                if not food.name or any(not math.isfinite(value) or value<0 for value in (food.calories,food.protein,food.added_sugar)):
+                    raise StoreError('Invalid saved food.')
+            for row in store.connection.execute('SELECT * FROM macro_entries'):
+                date.fromisoformat(row['log_date'])
+                if row['servings']<=0 or any(not math.isfinite(row[key]) or row[key]<0 for key in ('calories','protein','added_sugar')):raise StoreError('Invalid food log entry.')
+            for row in store.goal_history():
+                date.fromisoformat(row['effective_date'])
+                if row['calories_max']<row['calories_min']:raise StoreError('Invalid macro goal range.')
+        finally:store.close()
     elif name=='settings.sqlite3':
         store=Preferences(path)
         try:
@@ -95,16 +112,20 @@ def validate_archive(archive,directory):
     try:
         with ZipFile(archive,'r') as bundle:
             entries=bundle.infolist()
-            if len(entries)!=4 or {e.filename for e in entries}!=set(DATABASES)|{'manifest.json'}:
-                raise StoreError('A full backup must contain exactly Calendar, Habits, settings, and its manifest.')
+            names={e.filename for e in entries}
+            if len(entries)!=len(names):
+                raise StoreError('Backup contains duplicate files.')
             if sum(e.file_size for e in entries)>MAX_BYTES or any(e.flag_bits&1 for e in entries):
                 raise StoreError('Backup is too large or encrypted.')
             if bundle.getinfo('manifest.json').file_size>65536:raise StoreError('Invalid backup manifest.')
             manifest=json.loads(bundle.read('manifest.json'))
-            if (not isinstance(manifest,dict) or manifest.get('format')!=1 or manifest.get('application')!='LifeDashboard'
-                    or not isinstance(manifest.get('files'),dict) or set(manifest['files'])!=set(DATABASES)):
+            fmt=manifest.get('format') if isinstance(manifest,dict) else None
+            archive_databases=DATABASES if fmt==2 else LEGACY_DATABASES if fmt==1 else ()
+            if (not isinstance(manifest,dict) or manifest.get('application')!='LifeDashboard'
+                    or names!=set(archive_databases)|{'manifest.json'}
+                    or not isinstance(manifest.get('files'),dict) or set(manifest['files'])!=set(archive_databases)):
                 raise StoreError('Unrecognized full-backup format.')
-            for name in DATABASES:
+            for name in archive_databases:
                 path=directory/name
                 with bundle.open(name) as source,path.open('wb') as target:
                     total=0
@@ -116,6 +137,11 @@ def validate_archive(archive,directory):
                 if file_hash(path)!=info['sha256'] or fingerprint(path)!=info['records']:
                     raise StoreError(f'Backup verification failed for {name}.')
                 validate_owner(name,path)
+            if fmt==1:
+                # Upgrade a legacy three-file backup with a new, correctly seeded
+                # Macro Tracker database in the isolated validation directory.
+                macro=MacroStore(directory/'macro_tracker.sqlite3')
+                macro.close()
             return manifest
     except (BadZipFile,sqlite3.Error,ValueError,KeyError,TypeError,RuntimeError) as exc:
         raise StoreError(f'Invalid LifeDashboard backup: {exc}') from exc
@@ -149,7 +175,7 @@ def create_backup(directory,destination,*,_locked=False):
                 with closing(sqlite3.connect(path)) as reader,closing(sqlite3.connect(snapshot)) as target:
                     reader.backup(target)
                 files[name]={'sha256':file_hash(snapshot),'records':fingerprint(snapshot)}
-            manifest={'application':'LifeDashboard','format':1,'created_at':datetime.now(timezone.utc).isoformat(),'files':files}
+            manifest={'application':'LifeDashboard','format':2,'created_at':datetime.now(timezone.utc).isoformat(),'files':files}
             with ZipFile(temporary,'w',ZIP_DEFLATED) as bundle:
                 bundle.writestr('manifest.json',json.dumps(manifest,indent=2))
                 for name in DATABASES:bundle.write(work/name,name)
@@ -164,8 +190,9 @@ def create_backup(directory,destination,*,_locked=False):
 
 
 def _finish_restore(directory,manifest_path,manifest):
+    file_names=set(manifest.get('files',{})) if isinstance(manifest,dict) and isinstance(manifest.get('files'),dict) else set()
     if (not isinstance(manifest,dict) or manifest.get('format')!=1 or manifest.get('phase')!='prepared'
-            or not isinstance(manifest.get('files'),dict) or set(manifest['files'])!=set(DATABASES)):
+            or file_names not in (set(DATABASES),set(LEGACY_DATABASES))):
         raise StoreError('Unrecognized restore state; data was not reset.')
     safety=directory/manifest['safety_backup']
     if safety.name!=manifest['safety_backup'] or not safety.is_file() or file_hash(safety)!=manifest['safety_hash']:
@@ -209,7 +236,10 @@ def resume_restore(directory):
         manifest=json.loads(manifest_path.read_text(encoding='utf-8'))
         if not isinstance(manifest,dict) or manifest.get('format')!=1:raise StoreError('Unrecognized restore state.')
         if manifest.get('phase')=='complete':
-            if any(not (directory/name).exists() for name in DATABASES):
+            files=manifest.get('files',{})
+            if not isinstance(files,dict) or set(files) not in (set(DATABASES),set(LEGACY_DATABASES)):
+                raise StoreError('Unrecognized completed restore state.')
+            if any(not (directory/name).exists() for name in files):
                 raise StoreError('A restored database is missing. No empty replacement was created.')
         else:_finish_restore(directory,manifest_path,manifest)
     finally:lock.unlock()

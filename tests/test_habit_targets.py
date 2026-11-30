@@ -27,7 +27,7 @@ class HabitTargetTests(unittest.TestCase):
         return next(h for h in self.store.list_habits() if h.id==habit.id)
 
     def test_target_only_changes_at_effective_boundary_and_past_edits_use_old_goal(self):
-        h=self.old_habit();before=self.today-timedelta(days=4);boundary=self.today-timedelta(days=2)
+        h=self.old_habit();before=self.today-timedelta(days=1);boundary=self.today
         for day in (before,boundary,self.today):self.store.set_habit_value(h,day,8.5)
         self.store.update_habit(h,h.name,9,'hours',effective_date=boundary)
         h=next(x for x in self.store.list_habits() if x.id==h.id)
@@ -53,12 +53,12 @@ class HabitTargetTests(unittest.TestCase):
         self.assertEqual(h.name,'Rest')
 
     def test_type_and_units_are_also_effective_dated(self):
-        h=self.old_habit();old=self.today-timedelta(days=3)
+        h=self.old_habit();old=self.today-timedelta(days=1)
         self.store.set_habit_value(h,old,8.5)
         self.store.update_habit(h,'Rest',1,'',kind='check')
         h=next(x for x in self.store.list_habits() if x.id==h.id)
         self.store.set_habit_value(h,old,9.25)
-        self.assertEqual(self.store.target_for_day(h,old),{'kind':'quantity','goal':8,'unit':'hours'})
+        self.assertEqual(self.store.target_for_day(h,old),{'kind':'quantity','goal':8,'goal_mode':'min','goal_max':None,'unit':'hours'})
         self.store.set_habit_value(h,self.today,1)
         self.assertEqual(self.store.target_for_day(h,self.today)['kind'],'check')
         with self.assertRaises(ValueError):self.store.set_habit_value(h,self.today,8.5)
@@ -79,17 +79,25 @@ class HabitTargetTests(unittest.TestCase):
     def test_v1_upgrade_is_backed_up_and_keeps_all_original_tables_and_statuses(self):
         logged=self.make_v1();original=fingerprint(self.path)
         with closing(sqlite3.connect(self.path)) as c:
-            before={t:c.execute(f'SELECT * FROM {t}').fetchall() for t in ('habit_definitions','habit_logs','habit_daily_logs','legacy_habit_metadata')}
+            before={
+                'habit_definitions':c.execute('SELECT id,name,kind,goal,unit,created_on,revision,created_at,updated_at,term,position FROM habit_definitions').fetchall(),
+                'habit_logs':c.execute('SELECT habit_id,log_date,value,revision,created_at,updated_at,recorded_kind,recorded_goal,recorded_unit FROM habit_logs').fetchall(),
+                'habit_daily_logs':c.execute('SELECT * FROM habit_daily_logs').fetchall(),
+                'legacy_habit_metadata':c.execute('SELECT * FROM legacy_habit_metadata').fetchall(),
+            }
         self.store=HabitStore(self.path)
         for table,rows in before.items():
-            self.assertEqual([tuple(r) for r in self.store.connection.execute(f'SELECT * FROM {table}')],rows)
+            columns=[row[1] for row in self.store.connection.execute(f'PRAGMA table_info({table})')]
+            if table=='habit_definitions':columns=columns[:4]+columns[6:]
+            if table=='habit_logs':columns=[column for column in columns if column not in ('recorded_goal_mode','recorded_goal_max')]
+            self.assertEqual([tuple(r) for r in self.store.connection.execute(f"SELECT {','.join(columns)} FROM {table}")],rows)
         h=next(h for h in self.store.list_habits() if h.id=='sleep')
         self.assertEqual(self.store.target_for_day(h,logged)['goal'],7)
         self.assertEqual(self.store.target_for_day(h,logged+timedelta(days=1))['goal'],8)
         self.assertEqual(self.store.get_day(logged).credited,110)
-        backup=next(self.path.parent.glob('habits.before-v1-to-v2-*.sqlite3'))
+        backup=next(self.path.parent.glob('habits.before-v1-to-v3-*.sqlite3'))
         self.assertEqual(fingerprint(backup),original)
-        self.assertEqual(self.store.connection.execute('PRAGMA user_version').fetchone()[0],2)
+        self.assertEqual(self.store.connection.execute('PRAGMA user_version').fetchone()[0],3)
 
     def test_migration_failure_rolls_back_without_losing_original_records(self):
         self.make_v1();original=fingerprint(self.path)
