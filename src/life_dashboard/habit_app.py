@@ -15,6 +15,9 @@ from .habit_management import MonthlyHabitsPanel
 from .habit_store import HabitStore
 from .state import period
 from .study_widget import StudyWidget
+from .macro_store import MacroStore
+from .macro_service import MacroService
+from .macro_tracker import MacroTrackerPanel
 from .preferences import Preferences, TAB_IDS, WIDGET_NAMES
 from .layout_controls import ArrangeWidgets, ManageTabs
 from .navigation import TabList
@@ -77,7 +80,7 @@ class DashboardScheduleHost:
 class HabitWindow(QMainWindow):
     errors = ERRORS
 
-    def __init__(self, store, calendar_store=None, preferences=None):
+    def __init__(self, store, calendar_store=None, preferences=None, macro_store=None, macro_service=None):
         super().__init__()
         self.store = store
         self.closing = False
@@ -85,6 +88,9 @@ class HabitWindow(QMainWindow):
         self.owns_preferences = preferences is None
         self.calendar_store = calendar_store or CalendarStore(store.path.with_name('calendar.sqlite3'))
         self.preferences = preferences or Preferences(store.path.with_name('settings.sqlite3'))
+        self.owns_macro = macro_store is None
+        self.macro_store = macro_store or MacroStore(store.path.with_name('macro_tracker.sqlite3'))
+        self.macro_service = macro_service or MacroService(self.macro_store,store)
         self.today = date.today()
         self.today_log = store.get_day(self.today)
         self.week_index = 0
@@ -124,6 +130,8 @@ class HabitWindow(QMainWindow):
         self.pages.addWidget(self.calendar)
         self.habits = MonthlyHabitsPanel(self)
         self.pages.addWidget(self.habits)
+        self.macro_tracker=MacroTrackerPanel(self,self.macro_service)
+        self.pages.addWidget(self.macro_tracker)
         self.calendar.data_changed.connect(self.calendar_updated)
         self.calendar.timer.timeout.connect(self.check_day)
         self.clock_timer=QTimer(self)
@@ -242,8 +250,10 @@ class HabitWindow(QMainWindow):
                 self.refresh_dashboard()
             elif index == 1:
                 self.calendar.reload_calendar()
-            else:
+            elif index == 2:
                 self.habits.refresh()
+            elif index == 3:
+                self.macro_tracker.refresh()
         except ERRORS as exc:
             self.show_error(exc)
 
@@ -315,6 +325,7 @@ class HabitWindow(QMainWindow):
 
     def refresh_all(self):
         self.habits.refresh()
+        self.macro_tracker.refresh()
         self.refresh_dashboard()
 
     def check_day(self):
@@ -340,17 +351,20 @@ class HabitWindow(QMainWindow):
             self.calendar_store.close()
         if self.owns_preferences:
             self.preferences.close()
+        if self.owns_macro:
+            self.macro_store.close()
         super().closeEvent(event)
 
 
 def main():
-    parser = argparse.ArgumentParser(description='LifeDashboard Dashboard / Calendar / Habits prototype')
+    parser = argparse.ArgumentParser(description='LifeDashboard Dashboard / Calendar / Habits / Macro Tracker prototype')
     parser.add_argument('--print-db-path', action='store_true', help='Print tab database paths without opening them')
     args = parser.parse_args()
     if args.print_db_path:
         print(f'Calendar: {database_path()}')
         print(f"Habits: {database_path().with_name('habits.sqlite3')}")
         print(f"Settings: {database_path().with_name('settings.sqlite3')}")
+        print(f"Macro Tracker: {database_path().with_name('macro_tracker.sqlite3')}")
         return 0
     app = QApplication(sys.argv)
     app.setApplicationName('LifeDashboard')
@@ -359,23 +373,25 @@ def main():
     font = QFont('monospace', 11)
     font.setStyleHint(QFont.StyleHint.Monospace)
     app.setFont(font)
-    store = calendar_store = preferences = None
+    store = calendar_store = preferences = macro_store = None
     try:
         calendar_store = CalendarStore()
         store = HabitStore()
         preferences = Preferences()
-        window = HabitWindow(store,calendar_store,preferences)
+        macro_store=MacroStore()
+        macro_service=MacroService(macro_store,store)
+        window = HabitWindow(store,calendar_store,preferences,macro_store,macro_service)
     except ERRORS as exc:
-        for opened in (store,calendar_store,preferences):
+        for opened in (store,calendar_store,preferences,macro_store):
             if opened is not None:
                 opened.close()
-        QMessageBox.critical(None, 'Could not open LifeDashboard', f'{exc}\n\nDatabase: {database_path()}\nThe existing database has not been reset.')
+            QMessageBox.critical(None, 'Could not open LifeDashboard', f'{exc}\n\nDatabase: {database_path()}\nThe existing database has not been reset.')
         return 1
     try:
         window.show()
         return app.exec()
     finally:
-        for opened in (window.store,window.calendar_store,window.preferences):
+        for opened in (window.store,window.calendar_store,window.preferences,window.macro_store):
             opened.close()
 
 

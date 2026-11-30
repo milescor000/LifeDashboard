@@ -1,4 +1,5 @@
 """Shared combined study display with a fixed eight-hour segmented bar."""
+from datetime import date, timedelta
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
@@ -77,7 +78,8 @@ class StudyWidget(QGroupBox):
         self.host.perform_habit(lambda: getattr(self.host.store,method)(day),message)
 
     def refresh(self):
-        log = self.host.store.get_day(self.selected_day())
+        selected=self.selected_day()
+        log = self.host.store.get_day(selected)
         self.date_label.setText(log.day.strftime('%A, %B %d, %Y'))
         self.details.setText(f'Focused: {measurement(log.focused/60)} h ({measurement(log.focused)} min)    Logged breaks: {measurement(log.breaks/60)} h\n'
                              f'Credited: {measurement(log.credited/60)} / 8.00 h    Earned break credit: {measurement(log.break_credit)} min    Balance: {measurement(log.balance,True)} min')
@@ -85,3 +87,8 @@ class StudyWidget(QGroupBox):
         self.percentage.setText(f'{measurement(log.credited/480*100)}%')
         self.remove_focus_button.setEnabled(log.focused>=50)
         self.remove_break_button.setEnabled(log.breaks>=10)
+        editable=selected in (date.today(),date.today()-timedelta(days=1))
+        self.focus_button.setEnabled(editable)
+        self.break_button.setEnabled(editable)
+        if not editable:
+            self.remove_focus_button.setEnabled(False);self.remove_break_button.setEnabled(False)

@@ -8,11 +8,11 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox,
     QFormLayout, QHBoxLayout, QHeaderView, QLineEdit, QMessageBox,
-    QStyle, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QMenu, QStyle, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 from .calendar_app import button, label, date_edit
 from .calendar_store import StoreError
-from .habit_store import MAX_HABITS
+from .habit_store import MAX_HABITS, goal_met
 from .study_widget import StudyWidget
 from .number_format import MeasurementEditor, measurement
 
@@ -48,6 +48,17 @@ class HabitEditor(QDialog):
         self.term.setCurrentIndex(self.term.findData(habit.term) if habit else 0)
         self.form.addRow('Group',self.term)
         self.form.addRow('Numeric goal', self.goal)
+        self.goal_mode = QComboBox()
+        self.goal_mode.addItem('At least', 'min')
+        self.goal_mode.addItem('At most', 'max')
+        self.goal_mode.addItem('Within range', 'range')
+        self.goal_max = MeasurementEditor()
+        self.goal_max.setMinimum(0)
+        if habit:
+            self.goal_mode.setCurrentIndex(self.goal_mode.findData(habit.goal_mode))
+            if habit.goal_max is not None:self.goal_max.load(habit.goal_max)
+        self.form.addRow('Completion rule', self.goal_mode)
+        self.form.addRow('Range maximum', self.goal_max)
         self.form.addRow('Unit', self.unit)
         self.effective=date_edit(date.today())
         self.effective.setToolTip('The target, type, and unit apply from this date forward.')
@@ -58,6 +69,7 @@ class HabitEditor(QDialog):
         if habit and not study:
             self.effective.dateChanged.connect(self.load_target)
         self.kind.currentIndexChanged.connect(self.update_fields)
+        self.goal_mode.currentIndexChanged.connect(self.update_fields)
         self.update_fields()
         controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         controls.accepted.connect(self.save)
@@ -69,11 +81,15 @@ class HabitEditor(QDialog):
         target=self.manager.host.store.target_for_day(self.habit,value.toPython())
         self.kind.setCurrentIndex(self.kind.findData(target['kind']))
         self.goal.load(target['goal']);self.unit.setText(target['unit'])
+        self.goal_mode.setCurrentIndex(self.goal_mode.findData(target.get('goal_mode','min')))
+        if target.get('goal_max') is not None:self.goal_max.load(target['goal_max'])
 
     def update_fields(self):
         numeric = self.kind.currentData() == 'quantity'
         self.form.setRowVisible(self.goal, numeric)
         self.form.setRowVisible(self.unit, numeric)
+        self.form.setRowVisible(self.goal_mode, numeric)
+        self.form.setRowVisible(self.goal_max, numeric and self.goal_mode.currentData()=='range')
 
     def save(self):
         study = self.habit is not None and self.habit.id == 'study'
@@ -83,9 +99,13 @@ class HabitEditor(QDialog):
                 '10-minute goal' if self.habit and self.habit.id=='scripture' else
                 self.habit.unit if self.habit and self.habit.kind=='check' else '')
         if self.habit:
-            action = lambda: self.manager.host.store.update_habit(self.habit, self.name.text(), goal, unit, kind=kind,term=self.term.currentData(),effective_date=self.effective.date().toPython())
+            mode=self.goal_mode.currentData() if kind=='quantity' else 'check'
+            maximum=self.goal_max.precise_value() if kind=='quantity' and mode=='range' else None
+            action = lambda: self.manager.host.store.update_habit(self.habit, self.name.text(), goal, unit, kind=kind,term=self.term.currentData(),effective_date=self.effective.date().toPython(),goal_mode=mode,goal_max=maximum)
         else:
-            action = lambda: self.manager.host.store.add_habit(self.name.text(), kind, goal, unit,term=self.term.currentData())
+            mode=self.goal_mode.currentData() if kind=='quantity' else 'check'
+            maximum=self.goal_max.precise_value() if kind=='quantity' and mode=='range' else None
+            action = lambda: self.manager.host.store.add_habit(self.name.text(), kind, goal, unit,term=self.term.currentData(),goal_mode=mode,goal_max=maximum)
         if self.manager.host.perform_habit(action):
             self.accept()
 
@@ -390,14 +410,24 @@ class MonthlyHabitsPanel(QWidget):
 
     def cell_clicked(self, row, column):
         habit, day = self.habits[row], self.days[column]
-        if day < habit.created_on or day > date.today():
+        if day < habit.created_on or day not in (date.today(), date.today()-timedelta(days=1)):
             return
         if habit.id == 'study':
             self.open_study(day)
         elif self.targets[habit.id,day]['kind'] == 'check':
             record = self.records.get((habit.id, day), {})
-            met = record.get('value', 0) >= self.targets[habit.id,day]['goal']
-            self.host.perform_habit(lambda: self.host.store.set_habit_value(habit, day, float(not met)))
+            menu=QMenu(self)
+            completed=menu.addAction('Completed')
+            failed=menu.addAction('Failed')
+            clear=menu.addAction('Clear entry')
+            item=self.grid.item(row,column)
+            completed.triggered.connect(lambda:self.host.perform_habit(lambda:self.host.store.set_habit_value(habit,day,1.0)))
+            failed.triggered.connect(lambda:self.host.perform_habit(lambda:self.host.store.set_habit_value(habit,day,0.0)))
+            clear.setEnabled(bool(record))
+            clear.triggered.connect(lambda:self.host.perform_habit(lambda:self.host.store.clear_habit_value(habit,day)))
+            menu.aboutToHide.connect(menu.deleteLater)
+            self.active_check_menu=menu
+            menu.popup(self.grid.viewport().mapToGlobal(self.grid.visualItemRect(item).center()))
 
     def refresh(self):
         habits = self.host.store.list_habits()
@@ -445,7 +475,11 @@ class MonthlyHabitsPanel(QWidget):
                     item.setToolTip('Future date • not due yet')
                     item.setFlags(flags)
                 else:
-                    met = value >= recorded_goal
+                    editable=day in (date.today(),date.today()-timedelta(days=1))
+                    applied=({'kind':record.get('recorded_kind'),'goal':record.get('recorded_goal'),
+                              'goal_mode':record.get('recorded_goal_mode'),'goal_max':record.get('recorded_goal_max')}
+                             if 'recorded_goal' in record else target)
+                    met = goal_met(value,applied) if record else False
                     status = 'met' if met else 'missed' if day < date.today() else 'pending'
                     counts[status] += 1
                     symbol = '✓' if met else '×' if status == 'missed' else '○'
@@ -453,9 +487,10 @@ class MonthlyHabitsPanel(QWidget):
                     item.setText(f'{shown}\n{symbol}' if recorded_kind in ('study', 'quantity') else symbol)
                     item.setBackground(QColor('#173f29' if met else '#392326' if status == 'missed' else '#202d25'))
                     item.setForeground(QColor('#a8ffc6' if met else '#ffb9bd' if status == 'missed' else '#edf1ec'))
-                    item.setToolTip(f'{habit.name} • {day:%b %d, %Y}\nSaved value: {measurement(value)} {unit}\nTarget: {measurement(recorded_goal)} {unit}' + ('\nClick to edit linked study logs.' if habit.id == 'study' else ''))
+                    goal_text=(f'{measurement(recorded_goal)}–{measurement(target.get("goal_max"))}' if target.get('goal_mode')=='range' else f'{"≤ " if target.get("goal_mode")=="max" else "≥ "}{measurement(recorded_goal)}')
+                    item.setToolTip(f'{habit.name} • {day:%b %d, %Y}\nSaved value: {measurement(value)} {unit}\nTarget: {goal_text} {unit}' + ('\nClick to edit linked study logs.' if habit.id == 'study' else ''))
                     item.setData(Qt.ItemDataRole.AccessibleTextRole, item.toolTip())
-                    if recorded_kind == 'quantity':
+                    if recorded_kind == 'quantity' and editable:
                         flags |= Qt.ItemFlag.ItemIsEditable
                     item.setFlags(flags)
                 self.grid.setItem(row, column, item)

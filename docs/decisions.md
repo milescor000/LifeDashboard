@@ -1,6 +1,7 @@
 # Project Decisions
 
-Implemented choices for the Dashboard, Calendar, and Habits app on `main`.
+Implemented choices for the Dashboard, Calendar, Habits, and Macro Tracker app
+on `feature/macro-tracking`.
 [Requirements](requirements.md) describe the current behavior; [README](../README.md)
 contains launch and usage instructions.
 
@@ -10,8 +11,8 @@ contains launch and usage instructions.
 |---|---|
 | Platform | Local desktop application using Python 3.10+, PySide6, and Qt Widgets |
 | Appearance | Black background, white text, green accents, readable monospaced styling, and concise labels |
-| Tab headings | Exactly Dashboard, Calendar, and Habits, matching their sidebar labels |
-| Sidebar | Dashboard remains visible and first; Calendar/Habits can be hidden and drag-reordered; Manage tabs remains accessible |
+| Tab headings | Exactly Dashboard, Calendar, Habits, and Macro Tracker, matching their sidebar labels |
+| Sidebar | Dashboard remains visible and first; other tabs can be hidden and drag-reordered; Manage tabs remains accessible |
 | Dashboard header | Local date and live 12-hour AM/PM clock, independent of widget visibility |
 | Dashboard widgets | Combined Study Time and Week calendar; Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
 | Saved layout | Tab visibility/order and widget visibility/order persist in application settings |
@@ -42,10 +43,10 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Defaults and limit | Study Time and Scripture Study initially; maximum 20 total habits for new additions |
-| Tracking | Daily from creation; before-creation cells blank/non-editable, prior tracked dates editable, future dates read-only |
+| Defaults and limit | Study Time, Scripture Study, and linked macro-goal habits; maximum 20 total habits for new additions |
+| Tracking | Daily from creation; before-creation cells blank/non-editable; only today and yesterday editable; older blank cells become unfulfilled when locked; future dates unavailable until they enter the two-day window |
 | Grid | Full selected month and up to 20 rows visible without either scrollbar at supported sizes, including 31 days at 1180 × 760 |
-| Types | Done/not-done toggles and numeric absolute daily amounts with positive targets and optional units |
+| Types | Binary cells explicitly select Completed or Failed; numeric cells accept daily amounts and use minimum, maximum, or range targets |
 | Groups | Long-term white above short-term blue; drag ordering within each group persists; classification changes through editing |
 | Effective targets | Target/type/unit changes apply from their selected effective date forward and replace later planned targets; earlier outcomes and dated amounts remain intact |
 | Definition edits | Retain habit IDs and history; name/group edits alone preserve target schedules |
@@ -62,15 +63,27 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
+| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
 | Location | Stable per-user LifeDashboard application-data directory outside the repository, independent of branch, source folder, and virtual environment |
-| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 2, settings 1 |
+| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, settings 1 |
 | Save behavior | Commit successful edits immediately; preserve unrelated records, timestamps, IDs, and numeric precision; guard study increments/corrections atomically |
 | Conflicts | Revisions reject stale calendar/definition edits; errors never substitute empty data or claim a failed write succeeded |
 | Database-location controls | Per-data-tab button displays only its file path; CLI prints all paths; no global location button |
 | Compatibility | Backed-up, verified migrations retain older records and recorded habit outcomes; unknown/newer/incomplete formats are refused |
 | Recovered definitions | Preserve formerly archived habits and history; resolve duplicate recovered names while retaining original metadata; keep over-limit recovered collections and block adding until below 20 |
-| Full backup | One validated `.ldbackup` archive contains all three owner files, preferences, checksums, and record fingerprints |
+| Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, settings/preferences, checksums, and record fingerprints; legacy three-file archives restore with an initialized Macro Tracker database |
 | Restore | Validate before confirmation/replacement, create a full current-data safety backup, stage verified files, close handles, install and verify, then reload the app |
 | Interrupted work | Durable split/restore manifests allow startup recovery before normal access; changed/ambiguous files are refused rather than overwritten |
 | Privacy | Populated databases, sidecars, backup archives, and recovery state stay outside Git; verification uses temporary databases |
+
+## Macro Tracker
+
+| Area | Decision |
+|---|---|
+| Initial database | Import the workbook's Macro Database rows into `macro_tracker.sqlite3`; each row is one serving with calories, protein, and added sugar |
+| Daily entries | Search saved foods and log a serving multiplier for today or yesterday only; older and future dates are locked |
+| Food library | Foods can be added, edited, or deleted. Existing entries retain their nutrient snapshots when a food definition changes or is removed |
+| Starting goals | 1,900–2,100 calories, at least 152 g protein, and at most 20 g added sugar |
+| Habit connection | Update the existing Calorie Goal, Protein Goal, and Sugar Goal habits by stable IDs; never create duplicates when present |
+| Target history | Goal changes start today. Prior habit outcomes and prior goal targets remain intact |
+| Empty days | No entry differs from a logged zero-nutrient food. A locked day with no entries is unfulfilled for each macro goal |

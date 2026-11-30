@@ -10,9 +10,9 @@ class TabList(QListWidget):
         self.addItems([name for name in order[1:] if name not in host.preferences.hidden_tabs()])
         self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
-        self.setFixedHeight(100)
+        self.setFixedHeight(max(0,self.count()*48))
         self.setVisible(self.count()>0)
-        self.setAccessibleName('Drag Calendar and Habits to reorder tabs; Dashboard stays above')
+        self.setAccessibleName('Drag tabs to reorder them; Dashboard stays above')
         self.itemClicked.connect(lambda item: host.navigate_by_name(item.text()))
         self.itemActivated.connect(lambda item: host.navigate_by_name(item.text()))
 
