@@ -1,65 +1,70 @@
 # Roadmap
 
-Current focus: refine the runnable Dashboard / Calendar / Habits prototype.
-The earlier multi-tab in-memory prototype remains separate; Quotes, Projects,
-Statistics, and To-dos integration are deferred.
+This roadmap tracks the application currently on `main`: Dashboard, Calendar,
+and Habits. It records implemented milestones and maintenance of that scope.
+Detailed behavior is in [requirements](requirements.md); setup and manual
+review steps are in [README](../README.md).
 
-## Completed prototype foundation
+## Implemented interface
 
-- [x] Integrate the persistent Calendar with Dashboard and Habits, retaining
-  category colors, Week/Month views, recurrence, date/time rules, completion,
-  editing, dragging, and independent single-date red Exams & projects entries.
-- [x] Persist manual focus/break accounting and Scripture/custom habit history.
-  Keep raw integer study logs, daily balances, atomic increments/corrections,
-  historical review, and the fixed eight-hour credited-time rule.
-- [x] Add a full monthly habit grid, editable check-ins/numeric totals, goals and
-  units, creation-date blanks, recorded history metadata, and confirmed deletion.
-- [x] Fit all dates and up to 20 habits without either scrollbar, including
-  31-day months at the supported minimum 1180 × 760 window size.
-- [x] Remove archiving; restore every saved archived definition and its history,
-  retaining recovery metadata and all records even in a legacy over-limit set.
-- [x] Add white long-term and blue short-term groups, saved classification, and
-  drag ordering within each group. Enforce 20 total for new additions.
-- [x] Keep Dashboard first; allow saved drag ordering of Calendar/Habits below it.
-- [x] Show a live local date/12-hour AM/PM clock on Dashboard, combined study and
-  break information, and exactly eight fixed progress segments with uncapped
-  actual totals/percentage. Display measurements to two decimals only at the UI.
-- [x] Display one current/next Dashboard week; fill day boxes using measured
-  wrapped event heights and expand only when entries actually overflow.
+- [x] Runnable Python/PySide6 Qt Widgets app with black/white/green monospaced
+  styling and tab headings matching their sidebar labels.
+- [x] Dashboard pinned first; saved visibility and drag ordering for Calendar
+  and Habits, with a persistent Manage tabs control.
+- [x] Live local date and 12-hour AM/PM clock on Dashboard.
+- [x] Combined study/break widget and one current/next Sunday–Saturday week.
+- [x] Saved widget visibility and Up/Down arrangement, with Widgets accessible
+  even when every widget is hidden.
+- [x] Eight fixed, closed-border progress sections; uncapped actual totals and
+  goal percentage; two-decimal measurement display without rounding saved values.
 
-## Tab-owned local storage
+## Implemented Calendar
 
-- [x] Keep the stable per-user application-data directory outside the repository.
-  Calendar owns `calendar.sqlite3` (v7), Habits owns `habits.sqlite3` (v1), and
-  global navigation preferences own `settings.sqlite3` (v1).
-- [x] Back up the legacy combined database and migrate through verified staged
-  files before switching readers/writers. Retain original backup, IDs, records,
-  exceptions, timestamps, revisions, precision, and history metadata.
-- [x] Use a durable manifest and fingerprints to resume interrupted installation
-  before either owner opens. Refuse ambiguous existing destinations, changed
-  files, unsupported/incomplete schemas, and backup/verification failures.
-- [x] Verify split preservation, legacy 4/5/6 upgrades, restart behavior,
-  interruption recovery, failure safety, and existing Calendar flows using only
-  disposable databases. Never commit populated databases or migration manifests.
-- [ ] Continue adding future schema updates as independent, versioned owner
-  migrations with backups and data-retention checks; never reset user data.
+- [x] Empty first-use calendar with saved entries on subsequent launches.
+- [x] Week/Month views, date navigation, School/Life filters, colored categories,
+  optional times, and configurable group/category/time ordering.
+- [x] Entry creation/editing/deletion/completion, recurring occurrence/series
+  choices, drag moves, and duration-preserving multi-day movement.
+- [x] Dashboard event rows use available height and expand only for overflow.
+- [x] Database location control displays the Calendar file path.
 
-## Next refinement and integration
+## Implemented Habits
 
-- [ ] Review compact grid readability and drag/reorder behavior on the laptop,
-  including display scaling and large numeric values; refine based on use.
-- [ ] Finalize Calendar and Habits behavior before adding additional tabs.
-- [ ] Integrate future To-dos, Statistics, Quotes, and Projects incrementally;
-  each data-owning tab gets a separate named SQLite file. Dashboard reads from
-  the relevant owners and gets storage only if it later owns unique records.
-- [ ] Connect scheduled to-dos to their future list without duplicating calendar
-  records or changing their existing planned-work-day meaning.
-- [ ] Resolve remaining product questions in [requirements.md](requirements.md).
+- [x] Study Time and Scripture Study defaults, custom check-in/numeric habits,
+  and a visible 20-habit limit.
+- [x] Full monthly grid fitting 31 dates and 20 rows without scrolling at
+  supported sizes; month navigation and automatic local month rollover.
+- [x] Creation-date blanks, editable prior tracked days, read-only future days,
+  and visible completion status.
+- [x] Effective-dated targets/types/units that preserve earlier outcomes and
+  correctly govern edits to prior amounts.
+- [x] Saved white long-term / blue short-term groups and within-group drag order.
+- [x] Definition edits preserve history; confirmed deletion removes it.
+- [x] Shared manual focus/break logging and guarded Undo, daily balances, and
+  credited time derived from raw logs.
+- [x] Database location control displays the Habits file path.
 
-## Packaging and later work
+## Implemented storage and recovery
 
-- Keep run, database-location, schema, and migration documentation current.
-- Prepare a convenient laptop launcher.
-- Add user-facing full backup/restore and CSV export in a later phase with an
-  explicit import action. Automatic migration backups remain upgrade protection.
-- Keep automatic sync deferred.
+- [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 2,
+  and application preferences schema 1.
+- [x] Immediate transactional saves, revision conflict checks, and retained
+  precision, identifiers, timestamps, and history.
+- [x] Backed-up, verified compatibility migrations, including separate-file
+  migration and effective target history. Recover older saved definitions
+  without silently discarding their logs.
+- [x] One validated full-backup/restore flow covering all owner files and UI
+  preferences, with pre-restore safety backups and startup recovery of
+  interrupted installations.
+- [x] Automated checks for Calendar behavior, study accounting, habit history,
+  layout persistence, migration/rollback, backup validation, interrupted
+  recovery, and restart behavior using disposable data.
+
+## Ongoing review of the current app
+
+- Review the existing flows on the laptop: grid readability at display scaling,
+  Calendar entry layout, habit/target edits, drag ordering, and hidden controls.
+- Recheck save/restart, upgrade, and full backup/restore when changing storage
+  or the interface. Preserve existing records throughout.
+- Keep these documents aligned with implemented behavior on `main`; revise
+  scope only when a new change is agreed and implemented.
