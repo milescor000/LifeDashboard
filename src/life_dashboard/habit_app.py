@@ -1,4 +1,4 @@
-"""Dashboard, Calendar, and monthly habit tracking on shared local SQLite."""
+"""LifeDashboard sections with separate local SQLite owners and derived Statistics."""
 import argparse
 from datetime import date, timedelta
 import sqlite3
@@ -18,6 +18,9 @@ from .study_widget import StudyWidget
 from .macro_store import MacroStore
 from .macro_service import MacroService
 from .macro_tracker import MacroTrackerPanel
+from .statistics_store import StatisticsStore
+from .statistics_service import StatisticsService
+from .statistics import StatisticsPanel
 from .preferences import Preferences, TAB_IDS, WIDGET_NAMES
 from .layout_controls import ArrangeWidgets, ManageTabs
 from .navigation import TabList
@@ -80,7 +83,7 @@ class DashboardScheduleHost:
 class HabitWindow(QMainWindow):
     errors = ERRORS
 
-    def __init__(self, store, calendar_store=None, preferences=None, macro_store=None, macro_service=None):
+    def __init__(self, store, calendar_store=None, preferences=None, macro_store=None, macro_service=None, statistics_store=None):
         super().__init__()
         self.store = store
         self.closing = False
@@ -91,6 +94,9 @@ class HabitWindow(QMainWindow):
         self.owns_macro = macro_store is None
         self.macro_store = macro_store or MacroStore(store.path.with_name('macro_tracker.sqlite3'))
         self.macro_service = macro_service or MacroService(self.macro_store,store)
+        self.owns_statistics = statistics_store is None
+        self.statistics_store = statistics_store or StatisticsStore(store.path.with_name('statistics.sqlite3'))
+        self.statistics_service = StatisticsService(self.statistics_store,store)
         self.today = date.today()
         self.today_log = store.get_day(self.today)
         self.week_index = 0
@@ -132,6 +138,8 @@ class HabitWindow(QMainWindow):
         self.pages.addWidget(self.habits)
         self.macro_tracker=MacroTrackerPanel(self,self.macro_service)
         self.pages.addWidget(self.macro_tracker)
+        self.statistics=StatisticsPanel(self)
+        self.pages.addWidget(self.statistics)
         self.calendar.data_changed.connect(self.calendar_updated)
         self.calendar.timer.timeout.connect(self.check_day)
         self.clock_timer=QTimer(self)
@@ -254,6 +262,8 @@ class HabitWindow(QMainWindow):
                 self.habits.refresh()
             elif index == 3:
                 self.macro_tracker.refresh()
+            elif index == 4:
+                self.statistics.refresh()
         except ERRORS as exc:
             self.show_error(exc)
 
@@ -326,6 +336,7 @@ class HabitWindow(QMainWindow):
     def refresh_all(self):
         self.habits.refresh()
         self.macro_tracker.refresh()
+        self.statistics.refresh()
         self.refresh_dashboard()
 
     def check_day(self):
@@ -353,11 +364,13 @@ class HabitWindow(QMainWindow):
             self.preferences.close()
         if self.owns_macro:
             self.macro_store.close()
+        if self.owns_statistics:
+            self.statistics_store.close()
         super().closeEvent(event)
 
 
 def main():
-    parser = argparse.ArgumentParser(description='LifeDashboard Dashboard / Calendar / Habits / Macro Tracker prototype')
+    parser = argparse.ArgumentParser(description='LifeDashboard Dashboard / Calendar / Habits / Macro Tracker / Statistics prototype')
     parser.add_argument('--print-db-path', action='store_true', help='Print tab database paths without opening them')
     args = parser.parse_args()
     if args.print_db_path:
@@ -365,6 +378,7 @@ def main():
         print(f"Habits: {database_path().with_name('habits.sqlite3')}")
         print(f"Settings: {database_path().with_name('settings.sqlite3')}")
         print(f"Macro Tracker: {database_path().with_name('macro_tracker.sqlite3')}")
+        print(f"Statistics: {database_path().with_name('statistics.sqlite3')}")
         return 0
     app = QApplication(sys.argv)
     app.setApplicationName('LifeDashboard')
@@ -373,7 +387,7 @@ def main():
     font = QFont('monospace', 11)
     font.setStyleHint(QFont.StyleHint.Monospace)
     app.setFont(font)
-    store = calendar_store = preferences = macro_store = None
+    store = calendar_store = preferences = macro_store = statistics_store = None
     opening = f'Calendar: {database_path()}'
     try:
         calendar_store = CalendarStore()
@@ -385,10 +399,12 @@ def main():
         macro_store=MacroStore()
         opening += f"\nHabits: {store.path}"
         macro_service=MacroService(macro_store,store)
+        opening = f"Statistics: {database_path().with_name('statistics.sqlite3')}"
+        statistics_store=StatisticsStore()
         opening = f'Data directory: {database_path().parent}'
-        window = HabitWindow(store,calendar_store,preferences,macro_store,macro_service)
+        window = HabitWindow(store,calendar_store,preferences,macro_store,macro_service,statistics_store)
     except ERRORS as exc:
-        for opened in (store,calendar_store,preferences,macro_store):
+        for opened in (store,calendar_store,preferences,macro_store,statistics_store):
             if opened is not None:
                 opened.close()
         QMessageBox.critical(None, 'Could not open LifeDashboard', f'{exc}\n\n{opening}\nThe existing databases have not been reset.')
@@ -397,7 +413,7 @@ def main():
         window.show()
         return app.exec()
     finally:
-        for opened in (window.store,window.calendar_store,window.preferences,window.macro_store):
+        for opened in (window.store,window.calendar_store,window.preferences,window.macro_store,window.statistics_store):
             opened.close()
 
 

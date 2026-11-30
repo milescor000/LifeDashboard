@@ -149,6 +149,10 @@ class NumericDelegate(QStyledItemDelegate):
                 painter.restore()
             else:
                 painter.drawText(rect,Qt.AlignmentFlag.AlignCenter,text)
+        data=index.data(Qt.ItemDataRole.UserRole) or {}
+        if data.get('status') == 'missed':
+            painter.setPen(QColor('#ff5c67'))
+            painter.drawRect(option.rect.adjusted(1,1,-2,-2))
         if option.state & (QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_HasFocus):
             painter.setPen(QColor('#8cf0ad'))
             painter.drawRect(option.rect.adjusted(0,0,-1,-1))
@@ -306,7 +310,7 @@ class MonthlyHabitsPanel(QWidget):
         layout.addWidget(self.grid, 1)
         self.summary = label('', True)
         layout.addWidget(self.summary)
-        layout.addWidget(label('✓ Met   × Missed   ○ Pending   · Future   Blank: before creation', True))
+        layout.addWidget(label('✓ Met   × Failed / missed   ○ Pending   · Future   Blank: before creation', True))
 
     def select_habit_row(self,row):
         if not 0 <= row < len(self.habits):
@@ -480,13 +484,16 @@ class MonthlyHabitsPanel(QWidget):
                               'goal_mode':record.get('recorded_goal_mode'),'goal_max':record.get('recorded_goal_max')}
                              if 'recorded_goal' in record else target)
                     met = goal_met(value,applied) if record else False
-                    status = 'met' if met else 'missed' if day < date.today() else 'pending'
+                    failed_check = bool(record) and applied['kind'] == 'check'
+                    status = 'met' if met else 'missed' if failed_check or day < date.today() else 'pending'
                     counts[status] += 1
                     symbol = '✓' if met else '×' if status == 'missed' else '○'
                     shown = measurement(value/60 if habit.id=='study' else value)
                     item.setText(f'{shown}\n{symbol}' if recorded_kind in ('study', 'quantity') else symbol)
                     item.setBackground(QColor('#173f29' if met else '#392326' if status == 'missed' else '#202d25'))
-                    item.setForeground(QColor('#a8ffc6' if met else '#ffb9bd' if status == 'missed' else '#edf1ec'))
+                    item.setForeground(QColor('#a8ffc6' if met else '#ff5c67' if status == 'missed' else '#edf1ec'))
+                    data=item.data(Qt.ItemDataRole.UserRole)
+                    item.setData(Qt.ItemDataRole.UserRole,dict(data,status=status))
                     goal_text=(f'{measurement(recorded_goal)}–{measurement(target.get("goal_max"))}' if target.get('goal_mode')=='range' else f'{"≤ " if target.get("goal_mode")=="max" else "≥ "}{measurement(recorded_goal)}')
                     item.setToolTip(f'{habit.name} • {day:%b %d, %Y}\nSaved value: {measurement(value)} {unit}\nTarget: {goal_text} {unit}' + ('\nClick to edit linked study logs.' if habit.id == 'study' else ''))
                     item.setData(Qt.ItemDataRole.AccessibleTextRole, item.toolTip())
