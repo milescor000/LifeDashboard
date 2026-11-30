@@ -54,11 +54,11 @@ def seed_target_history(connection):
                           FROM habit_definitions WHERE true ON CONFLICT DO NOTHING""")
     # Restore the definition after each old recorded day, then give the saved
     # day's own metadata precedence. Adjacent logged days therefore stay exact.
-    connection.execute("""INSERT INTO habit_targets
+    connection.execute("""INSERT INTO habit_targets(habit_id,effective_date,kind,goal,goal_mode,goal_max,unit)
         SELECT l.habit_id,date(l.log_date,'+1 day'),d.kind,d.goal,d.goal_mode,d.goal_max,d.unit
         FROM habit_logs l JOIN habit_definitions d ON d.id=l.habit_id
         WHERE date(l.log_date,'+1 day') IS NOT NULL ON CONFLICT DO NOTHING""")
-    connection.execute("""INSERT INTO habit_targets
+    connection.execute("""INSERT INTO habit_targets(habit_id,effective_date,kind,goal,goal_mode,goal_max,unit)
         SELECT l.habit_id,l.log_date,COALESCE(l.recorded_kind,d.kind),
                COALESCE(l.recorded_goal,d.goal),COALESCE(l.recorded_goal_mode,d.goal_mode),
                COALESCE(l.recorded_goal_max,d.goal_max),COALESCE(l.recorded_unit,d.unit)

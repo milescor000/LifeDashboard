@@ -27,6 +27,19 @@ If the environment already exists, reuse it and run the last two commands.
 After replacing or moving the source folder, repeat the install command from
 that folder. Keep the application-data directory described below.
 
+For this prototype, download the ZIP from `feature/macro-tracking`, extract it
+to a new folder, and run the install command from the folder containing
+`pyproject.toml`. An editable installation points to that specific folder;
+downloading a different ZIP alone does not change which copy Python runs.
+
+If an earlier ZIP reports `NOT NULL constraint failed: habit_targets.goal_mode`,
+install the updated branch and launch again. Its corrected migration backs up
+and upgrades the existing Habits file; do **not** delete or reset your databases.
+The failure came from differing SQLite column orders in older saved files.
+Older application branches may refuse the newer schema, so continue testing
+with this branch after upgrading. With all app instances closed, you can also
+copy the entire application-data directory below for an extra private backup.
+
 ### macOS / Linux
 
 ```sh
