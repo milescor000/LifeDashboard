@@ -374,18 +374,24 @@ def main():
     font.setStyleHint(QFont.StyleHint.Monospace)
     app.setFont(font)
     store = calendar_store = preferences = macro_store = None
+    opening = f'Calendar: {database_path()}'
     try:
         calendar_store = CalendarStore()
+        opening = f"Habits: {database_path().with_name('habits.sqlite3')}"
         store = HabitStore()
+        opening = f"Settings: {database_path().with_name('settings.sqlite3')}"
         preferences = Preferences()
+        opening = f"Macro Tracker: {database_path().with_name('macro_tracker.sqlite3')}"
         macro_store=MacroStore()
+        opening += f"\nHabits: {store.path}"
         macro_service=MacroService(macro_store,store)
+        opening = f'Data directory: {database_path().parent}'
         window = HabitWindow(store,calendar_store,preferences,macro_store,macro_service)
     except ERRORS as exc:
         for opened in (store,calendar_store,preferences,macro_store):
             if opened is not None:
                 opened.close()
-            QMessageBox.critical(None, 'Could not open LifeDashboard', f'{exc}\n\nDatabase: {database_path()}\nThe existing database has not been reset.')
+        QMessageBox.critical(None, 'Could not open LifeDashboard', f'{exc}\n\n{opening}\nThe existing databases have not been reset.')
         return 1
     try:
         window.show()

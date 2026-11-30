@@ -75,6 +75,10 @@ review steps are in [README](../README.md).
 - [x] Automated checks for Calendar behavior, study accounting, habit history,
   layout persistence, migration/rollback, backup validation, interrupted
   recovery, and restart behavior using disposable data.
+- [x] Regression checks using the actual pre-Macro Habits schema: preserve
+  target timelines and history, support new writes after upgrading, and reopen
+  linked food logs without duplicate habits. Startup failures identify the
+  owner being opened and show one error dialog.
 
 ## Ongoing review of the current app
 

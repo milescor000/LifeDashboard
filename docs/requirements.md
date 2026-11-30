@@ -208,9 +208,13 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
   backup and staged separate files. Compare records and check integrity/foreign
   keys before switching; retain the original backup. `storage-split.json`
   records interrupted installation for startup recovery.
-- Habits versions 1 and 2 upgrade to schema 3 with a verified backup. Add the
-  effective target rules, seeded from existing definitions and recorded
-  metadata. Preserve original values and roll back failures.
+- Habits versions 1 and 2 upgrade to schema 3 with a backup. Seed target history
+  only for version 1; retain version 2's existing effective target timeline.
+  Name target columns explicitly so upgraded and fresh SQLite files behave
+  identically despite different physical column orders. Verify original records
+  and integrity before committing; roll back failures without resetting data.
+- Food logging before an existing linked habit's creation date must succeed
+  without backdating that habit or filling its pre-creation cells.
 - Recover formerly archived habits with their history. Preserve original names
   in metadata when duplicate recovered names need suffixes. Retain an over-limit
   recovered collection intact and block adding until its total is below 20.

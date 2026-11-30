@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+import sqlite3
 
 from PySide6.QtWidgets import QApplication
 
@@ -84,6 +85,36 @@ class MacroTrackerTests(unittest.TestCase):
         # Reopening service reuses the persisted links and habit definitions.
         MacroService(self.macros,self.habits)
         self.assertEqual([h.name for h in self.habits.list_habits()].count('Calorie Goal'),1)
+
+    def test_yesterday_food_does_not_backdate_existing_habits(self):
+        # These represent pre-existing habits created today, rather than the
+        # missing-row initialization that deliberately starts yesterday.
+        for ident in self.service.links.values():
+            self.habits.connection.execute('UPDATE habit_definitions SET created_on=? WHERE id=?',(self.today.isoformat(),ident))
+            self.habits.connection.execute('UPDATE habit_targets SET effective_date=? WHERE habit_id=?',(self.today.isoformat(),ident))
+        yesterday=self.today-timedelta(days=1)
+        banana=self.macros.list_foods('Banana')[0]
+        self.service.add_entry(yesterday,banana)
+        self.assertEqual(self.macros.totals_for_date(yesterday)['calories'],105)
+        for ident in self.service.links.values():
+            self.assertIsNone(self.habits.connection.execute('SELECT 1 FROM habit_logs WHERE habit_id=? AND log_date=?',(ident,yesterday.isoformat())).fetchone())
+            self.assertEqual(self.habits.connection.execute('SELECT created_on FROM habit_definitions WHERE id=?',(ident,)).fetchone()[0],self.today.isoformat())
+        self.service.add_entry(self.today,banana)
+        for ident in self.service.links.values():
+            self.assertIsNotNone(self.habits.connection.execute('SELECT 1 FROM habit_logs WHERE habit_id=? AND log_date=?',(ident,self.today.isoformat())).fetchone())
+
+    def test_startup_error_shows_one_dialog_with_the_failing_owner_path(self):
+        from life_dashboard.habit_app import main
+        with patch('life_dashboard.habit_app.QApplication',return_value=self.app), \
+             patch('life_dashboard.habit_app.sys.argv',['life-dashboard']), \
+             patch('life_dashboard.habit_app.database_path',return_value=self.root/'calendar.sqlite3'), \
+             patch('life_dashboard.habit_app.CalendarStore') as calendar, \
+             patch('life_dashboard.habit_app.HabitStore',side_effect=sqlite3.IntegrityError('simulated failure')), \
+             patch('life_dashboard.habit_app.QMessageBox.critical') as critical:
+            self.assertEqual(main(),1)
+            calendar.return_value.close.assert_called_once()
+            critical.assert_called_once()
+            self.assertIn(f"Habits: {self.root/'habits.sqlite3'}",critical.call_args.args[2])
 
     def test_tab_search_log_correct_yesterday_and_adjust_goals(self):
         window=HabitWindow(self.habits);self.addCleanup(window.close)

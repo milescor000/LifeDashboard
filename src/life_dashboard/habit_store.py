@@ -79,6 +79,10 @@ class HabitStore(SQLiteStore):
                     raise StoreError(f'Incomplete Habits schema ({table}); no data was reset.')
             if version==3:
                 return
+            originals = {}
+            for table in required:
+                columns = [row[1] for row in self.connection.execute(f'PRAGMA table_info({table})')]
+                originals[table] = (columns, {tuple(row) for row in self.connection.execute(f"SELECT {','.join(columns)} FROM {table}")})
             backup_database(self.connection,self.path,f'before-v{version}-to-v3')
             with self.transaction():
                 if version==1:
@@ -99,7 +103,16 @@ class HabitStore(SQLiteStore):
                 if version==2:
                     self.connection.execute("UPDATE habit_targets SET goal_mode='check' WHERE kind='check'")
                 self.connection.execute("UPDATE habit_logs SET recorded_goal_mode=CASE WHEN recorded_kind='check' THEN 'check' ELSE 'min' END WHERE recorded_goal_mode IS NULL")
-                seed_target_history(self.connection)
+                # Version 2 already owns an effective-dated target history.
+                # Re-seeding it from log snapshots would overwrite saved plans.
+                if version == 1:
+                    seed_target_history(self.connection)
+                for table, (columns, rows) in originals.items():
+                    migrated = {tuple(row) for row in self.connection.execute(f"SELECT {','.join(columns)} FROM {table}")}
+                    if migrated != rows:
+                        raise StoreError(f'Habits migration verification failed ({table}); the upgrade was rolled back.')
+                if self.connection.execute('PRAGMA integrity_check').fetchone()[0] != 'ok' or self.connection.execute('PRAGMA foreign_key_check').fetchone():
+                    raise StoreError('Habits migration integrity check failed; the upgrade was rolled back.')
                 self.connection.execute('PRAGMA user_version=3')
             return
         with self.transaction():
@@ -241,7 +254,7 @@ class HabitStore(SQLiteStore):
                 'INSERT INTO habit_definitions(id,name,kind,goal,goal_mode,goal_max,unit,created_on,term,position) VALUES(?,?,?,?,?,?,?,?,?,?)',
                 (ident, name.strip(), kind, goal,goal_mode,goal_max,unit.strip(), date.today().isoformat(),term,
                  self.connection.execute('SELECT COALESCE(max(position),-1)+1 FROM habit_definitions WHERE term=?',(term,)).fetchone()[0]))
-            self.connection.execute('INSERT INTO habit_targets VALUES(?,?,?,?,?,?,?)',(ident,date.today().isoformat(),kind,goal,goal_mode,goal_max,unit.strip()))
+            self.connection.execute('INSERT INTO habit_targets(habit_id,effective_date,kind,goal,goal_mode,goal_max,unit) VALUES(?,?,?,?,?,?,?)',(ident,date.today().isoformat(),kind,goal,goal_mode,goal_max,unit.strip()))
         return self._habit(ident)
 
     def update_habit(self, habit, name, goal, unit, kind=None, term=None, effective_date=None, goal_mode=None, goal_max=None):
@@ -274,7 +287,7 @@ class HabitStore(SQLiteStore):
                 raise ConflictError('This habit changed in another app. Reload before editing it again.')
             if (kind,goal,goal_mode,goal_max,unit.strip())!=(old_target['kind'],old_target['goal'],old_target['goal_mode'],old_target['goal_max'],old_target['unit']):
                 self.connection.execute('DELETE FROM habit_targets WHERE habit_id=? AND effective_date>=?',(habit.id,effective_date.isoformat()))
-                self.connection.execute('INSERT INTO habit_targets VALUES(?,?,?,?,?,?,?)',(habit.id,effective_date.isoformat(),kind,goal,goal_mode,goal_max,unit.strip()))
+                self.connection.execute('INSERT INTO habit_targets(habit_id,effective_date,kind,goal,goal_mode,goal_max,unit) VALUES(?,?,?,?,?,?,?)',(habit.id,effective_date.isoformat(),kind,goal,goal_mode,goal_max,unit.strip()))
 
     def delete_habit(self, habit):
         if habit.id == 'study':
@@ -367,7 +380,7 @@ class HabitStore(SQLiteStore):
                 with self.transaction():
                     self.connection.execute('UPDATE habit_definitions SET created_on=? WHERE id=?',(start.isoformat(),habit.id))
                     self.connection.execute('DELETE FROM habit_targets WHERE habit_id=?',(habit.id,))
-                    self.connection.execute('INSERT INTO habit_targets VALUES(?,?,?,?,?,?,?)',(habit.id,start.isoformat(),'quantity',default,mode,maximum,unit))
+                    self.connection.execute('INSERT INTO habit_targets(habit_id,effective_date,kind,goal,goal_mode,goal_max,unit) VALUES(?,?,?,?,?,?,?)',(habit.id,start.isoformat(),'quantity',default,mode,maximum,unit))
                 habit=self._habit(habit.id)
             result[metric]=habit
         return result
@@ -403,6 +416,11 @@ class HabitStore(SQLiteStore):
         values={'calories':totals['calories'],'protein':totals['protein'],'added_sugar':totals['added_sugar']}
         for metric,value in values.items():
             ident=links[metric]
+            created=connection.execute('SELECT created_on FROM habits_db.habit_definitions WHERE id=?',(ident,)).fetchone()
+            if created is not None and day_key < created['created_on']:
+                # Food can be logged for yesterday even when an existing habit
+                # was first created today. Keep its pre-creation cells blank.
+                continue
             if not has_entries:
                 connection.execute('DELETE FROM habits_db.habit_logs WHERE habit_id=? AND log_date=?',(ident,day_key))
                 continue

@@ -70,6 +70,7 @@ contains launch and usage instructions.
 | Conflicts | Revisions reject stale calendar/definition edits; errors never substitute empty data or claim a failed write succeeded |
 | Database-location controls | Per-data-tab button displays only its file path; CLI prints all paths; no global location button |
 | Compatibility | Backed-up, verified migrations retain older records and recorded habit outcomes; unknown/newer/incomplete formats are refused |
+| Habits upgrade | Seed missing target history for schema 1 only; preserve schema 2 timelines. Explicit target-column lists support both fresh and altered files; verify original records and integrity before committing |
 | Recovered definitions | Preserve formerly archived habits and history; resolve duplicate recovered names while retaining original metadata; keep over-limit recovered collections and block adding until below 20 |
 | Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, settings/preferences, checksums, and record fingerprints; legacy three-file archives restore with an initialized Macro Tracker database |
 | Restore | Validate before confirmation/replacement, create a full current-data safety backup, stage verified files, close handles, install and verify, then reload the app |
@@ -85,5 +86,6 @@ contains launch and usage instructions.
 | Food library | Foods can be added, edited, or deleted. Existing entries retain their nutrient snapshots when a food definition changes or is removed |
 | Starting goals | 1,900–2,100 calories, at least 152 g protein, and at most 20 g added sugar |
 | Habit connection | Update the existing Calorie Goal, Protein Goal, and Sugar Goal habits by stable IDs; never create duplicates when present |
+| Creation boundary | Retain existing habit creation dates; yesterday's food can be logged even when a linked habit starts today, leaving its earlier cells blank |
 | Target history | Goal changes start today. Prior habit outcomes and prior goal targets remain intact |
 | Empty days | No entry differs from a logged zero-nutrient food. A locked day with no entries is unfulfilled for each macro goal |
