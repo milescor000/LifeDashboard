@@ -6,7 +6,7 @@ import sys
 
 from PySide6.QtCore import QDateTime, QTimer, Qt, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QMessageBox, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QMessageBox, QStackedWidget, QVBoxLayout, QWidget, QMenu, QToolButton
 
 from .calendar_app import CalendarWindow, STYLE as CALENDAR_STYLE, button, label
 from .calendar_store import CalendarData, CalendarStore, StoreError, database_path
@@ -15,7 +15,8 @@ from .habit_management import MonthlyHabitsPanel
 from .habit_store import HabitStore
 from .state import period
 from .study_widget import StudyWidget
-from .preferences import Preferences, TAB_IDS
+from .preferences import Preferences, TAB_IDS, WIDGET_NAMES
+from .layout_controls import ArrangeWidgets, ManageTabs
 from .navigation import TabList
 
 STYLE = CALENDAR_STYLE + """
@@ -89,7 +90,7 @@ class HabitWindow(QMainWindow):
         self.week_index = 0
         self.schedule_data = CalendarData()
         self.schedule_key = None
-        self.setWindowTitle('LifeDashboard • Habit tracking prototype')
+        self.setWindowTitle('LifeDashboard')
         self.resize(1440, 950)
         self.setMinimumSize(1180, 760)
         body = QWidget()
@@ -108,12 +109,9 @@ class HabitWindow(QMainWindow):
         sidebar.addWidget(self.dashboard_nav)
         self.tab_list = TabList(self,self.preferences.tab_order())
         sidebar.addWidget(self.tab_list)
-        sidebar.addWidget(label('Drag tabs to reorder',True))
+        sidebar.addWidget(button('Manage tabs',lambda:ManageTabs(self).exec()))
         sidebar.addStretch()
-        local = label('LOCAL DATA\nSaved on this device', True)
-        local.setToolTip(f'Calendar: {self.calendar_store.path}\nHabits: {store.path}')
-        sidebar.addWidget(local)
-        sidebar.addWidget(button('Data locations',lambda: QMessageBox.information(self,'Local databases',f'Calendar: {self.calendar_store.path}\nHabits: {store.path}\nSettings: {self.preferences.path}')))
+        sidebar.addWidget(button('Backup/restore',self.open_recovery))
         side = QWidget()
         side.setLayout(sidebar)
         side.setFixedWidth(170)
@@ -128,7 +126,11 @@ class HabitWindow(QMainWindow):
         self.pages.addWidget(self.habits)
         self.calendar.data_changed.connect(self.calendar_updated)
         self.calendar.timer.timeout.connect(self.check_day)
-        self.calendar.timer.timeout.connect(self.update_clock)
+        self.clock_timer=QTimer(self)
+        self.clock_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.clock_timer.timeout.connect(self.update_clock)
+        self.clock_timer.timeout.connect(self.check_day)
+        self.clock_timer.start(1000)
         self.update_clock()
         self.refresh_all()
         self.navigate(0)
@@ -144,9 +146,21 @@ class HabitWindow(QMainWindow):
         self.clock = label('')
         self.clock.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         header.addWidget(self.clock,1)
+        self.widgets_button=QToolButton()
+        self.widgets_button.setText('Widgets')
+        self.widgets_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.widgets_menu=QMenu(self)
+        self.widgets_button.setMenu(self.widgets_menu)
+        header.addWidget(self.widgets_button)
         layout.addLayout(header)
         self.study = StudyWidget(self, date.today)
-        layout.addWidget(self.study)
+        self.study.date_label.hide()
+        self.dashboard_widgets=QWidget()
+        self.widget_layout=QVBoxLayout(self.dashboard_widgets)
+        self.widget_layout.setContentsMargins(0,0,0,0)
+        self.schedule_widget=QWidget()
+        schedule_layout=QVBoxLayout(self.schedule_widget)
+        schedule_layout.setContentsMargins(0,0,0,0)
         controls = QHBoxLayout()
         self.previous_week = button('‹', lambda: self.change_week(-1))
         self.previous_week.setToolTip('Show this week')
@@ -157,12 +171,56 @@ class HabitWindow(QMainWindow):
         controls.addWidget(self.week_heading, 1)
         controls.addWidget(self.next_week)
         controls.addWidget(button('Open Calendar', self.open_displayed_week))
-        layout.addLayout(controls)
+        schedule_layout.addLayout(controls)
         self.schedule_host = DashboardScheduleHost(self)
         self.week_board = CalendarBoard(self.schedule_host, compact=True)
-        layout.addWidget(self.week_board, 1)
-        layout.addWidget(label('Click an event to edit it. Crowded dates show an Open day link; the full calendar is always available.', True))
+        schedule_layout.addWidget(self.week_board,1)
+        self.widget_map={'study':self.study,'schedule':self.schedule_widget}
+        layout.addWidget(self.dashboard_widgets,1)
+        self.apply_widget_layout()
         self.pages.addWidget(page)
+
+    def current_tab_name(self):
+        return TAB_IDS[self.pages.currentIndex()]
+
+    def apply_widget_layout(self):
+        if self.closing:return
+        while self.widget_layout.count():
+            self.widget_layout.takeAt(0)
+        settings=self.preferences.dashboard_layout()
+        for entry in settings:
+            widget=self.widget_map[entry['id']]
+            self.widget_layout.addWidget(widget,1 if entry['id']=='schedule' else 0)
+            widget.setVisible(entry['visible'])
+        if not any(e['id']=='schedule' and e['visible'] for e in settings):
+            self.widget_layout.addStretch(1)
+        self.widgets_menu.clear()
+        for entry in settings:
+            action=self.widgets_menu.addAction(WIDGET_NAMES[entry['id']])
+            action.setCheckable(True);action.setChecked(entry['visible'])
+            action.triggered.connect(lambda checked,key=entry['id']:self.toggle_widget(key,checked))
+        self.widgets_menu.addSeparator()
+        self.widgets_menu.addAction('Arrange widgets…',lambda:ArrangeWidgets(self).exec())
+
+    def toggle_widget(self,key,visible):
+        settings=self.preferences.dashboard_layout()
+        for entry in settings:
+            if entry['id']==key:entry['visible']=visible
+        self.save_widget_layout(settings)
+
+    def save_widget_layout(self,settings):
+        try:
+            self.preferences.save_dashboard_layout(settings)
+        except ERRORS as exc:
+            self.show_error(exc)
+            return False
+        # Rebuild the menu after its triggered action finishes executing.
+        QTimer.singleShot(0,self.apply_widget_layout)
+        return True
+
+    def open_recovery(self):
+        from .recovery_ui import RecoveryDialog
+        RecoveryDialog(self).exec()
 
     def update_clock(self):
         self.clock.setText(QDateTime.currentDateTime().toString('dddd, MMMM d, yyyy  •  h:mm:ss AP'))
@@ -274,6 +332,7 @@ class HabitWindow(QMainWindow):
     def closeEvent(self, event):
         self.closing = True
         self.calendar.timer.stop()
+        self.clock_timer.stop()
         for dialog in list(self.habits.study_dialogs):
             dialog.reject()
         self.calendar.close()
@@ -316,7 +375,7 @@ def main():
         window.show()
         return app.exec()
     finally:
-        for opened in (store,calendar_store,preferences):
+        for opened in (window.store,window.calendar_store,window.preferences):
             opened.close()
 
 

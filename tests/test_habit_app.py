@@ -154,7 +154,7 @@ class HabitAppTests(unittest.TestCase):
         self.assertTrue(changed.kind.isEnabled())
         changed.kind.setCurrentIndex(0); changed.save(); changed.deleteLater()
         self.assertEqual(self.store.habit_value(habit,date.today()),8.5)
-        self.assertEqual(panel.grid.item(self.row(habit.id),date.today().day-1).text(),'8.50\n✓')
+        self.assertEqual(panel.grid.item(self.row(habit.id),date.today().day-1).text(),'✓')
         panel.cell_clicked(self.row(habit.id),date.today().day-1)
         self.assertEqual(self.store.habit_value(habit,date.today()),0)
 

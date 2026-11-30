@@ -27,12 +27,52 @@ class Preferences(SQLiteStore):
         if row is None:
             return list(TAB_IDS)
         order = json.loads(row[0])
-        if not isinstance(order,list) or len(order)!=3 or set(order)!=set(TAB_IDS) or order[0]!='Dashboard':
+        if not isinstance(order,list) or len(order)!=3 or any(not isinstance(name,str) for name in order) or set(order)!=set(TAB_IDS) or order[0]!='Dashboard':
             raise StoreError('Invalid saved tab order. Settings were not reset.')
         return order
 
     def save_tab_order(self,order):
-        if len(order)!=3 or set(order)!=set(TAB_IDS) or order[0]!='Dashboard':
+        if len(order)!=3 or any(not isinstance(name,str) for name in order) or set(order)!=set(TAB_IDS) or order[0]!='Dashboard':
             raise ValueError('Dashboard stays first; reorder Calendar and Habits below it.')
         with self.transaction():
             self.connection.execute("INSERT INTO preferences VALUES('tab_order',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(order),))
+
+    def _value(self,key,default):
+        row=self.connection.execute('SELECT value FROM preferences WHERE key=?',(key,)).fetchone()
+        return json.loads(row[0]) if row else default
+
+    def _save(self,key,value):
+        with self.transaction():
+            self.connection.execute('INSERT INTO preferences VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,json.dumps(value)))
+
+    def hidden_tabs(self):
+        hidden=self._value('hidden_tabs',[])
+        if not isinstance(hidden,list) or any(not isinstance(t,str) or t not in TAB_IDS[1:] for t in hidden) or len(set(hidden))!=len(hidden):
+            raise StoreError('Invalid saved tab visibility; settings were not reset.')
+        return hidden
+
+    def save_hidden_tabs(self,hidden):
+        if any(t not in TAB_IDS[1:] for t in hidden) or len(set(hidden))!=len(hidden):
+            raise ValueError('Dashboard must remain visible.')
+        self._save('hidden_tabs',list(hidden))
+
+    def dashboard_layout(self):
+        layout=self._value('dashboard_layout',[{'id':key,'visible':True} for key in WIDGET_IDS])
+        validate_layout(layout)
+        return layout
+
+    def save_dashboard_layout(self,layout):
+        validate_layout(layout)
+        self._save('dashboard_layout',layout)
+
+
+WIDGET_IDS=('study','schedule')
+WIDGET_NAMES={'study':'Study Time','schedule':'Week calendar'}
+
+
+def validate_layout(layout):
+    if (not isinstance(layout,list) or len(layout)!=len(WIDGET_IDS)
+            or any(not isinstance(entry,dict) or set(entry)!={'id','visible'} or not isinstance(entry['id'],str)
+                   or type(entry['visible']) is not bool for entry in layout)
+            or {entry['id'] for entry in layout}!=set(WIDGET_IDS)):
+        raise StoreError('Invalid Dashboard widget layout; settings were not reset.')

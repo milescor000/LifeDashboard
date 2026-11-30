@@ -33,105 +33,124 @@ After installation, `life-dashboard` or `python -m life_dashboard.habit_app`
 opens the same three-section prototype. The existing standalone calendar
 still works with `python -m life_dashboard.calendar_app` or `life-calendar`.
 
-### Review the updated prototype
+### Review the prototype
 
-Close older app instances before upgrading. Keep your per-user data directory;
-replace only the downloaded source folder and rerun the install command above.
-The first launch automatically backs up and verifies the legacy database split.
+Only **Dashboard**, **Calendar**, and **Habits** are implemented in this launcher.
+Headings match those sidebar labels. Calendar and habit records save immediately;
+new installations start with no calendar entries. Existing data is preserved.
 
-1. **Dashboard:** see today's local date and live 12-hour AM/PM clock at the
-   top. The combined Study Time widget distinguishes focus, logged breaks,
-   credited hours, earned break credit, and balance. Measurements and percentages
-   use exactly two decimals. `+50.00 min focus` earns `10.00 min` of break credit;
-   `+10.00 min break` counts toward the eight-hour goal. Unused credit does not.
-   Undo removes one period. Each date starts with its own balance.
-2. **Eight fixed sections:** the bar always has eight one-hour sections. At
-   more than 8.00 credited hours it stays full and the same size, while actual
-   focused/credited totals and the actual percentage can continue above 100.00%.
-3. **One calendar week:** arrows switch this week/next week, Sunday–Saturday.
-   Dates use their available vertical space; there is no fixed event preview
-   count. Only actual overflow shows `+N more…`. Resizing recalculates how many
-   wrapped entries fit. Open Calendar for the displayed week. Untimed labels
-   show only the title. Existing Calendar features remain available.
-4. **Full monthly grid:** Habits fits every day and up to 20 habit rows without
-   horizontal or vertical scrolling, including a 31-day month at the minimum
-   1180 × 760 window size. Larger windows give the cells more room. Hover for
-   full names, units, recorded goals, and dates. Previous/current/next month
-   navigation reviews history; local month rollover follows the new month.
-5. **Enter/check habits:** click a check-in cell to toggle it. Double-click a
-   numeric cell, enter the absolute total, and press Enter or leave it to save.
-   Values show two decimals with ✓, ×, or ○ status; no type labels in cells.
-   Past tracked dates remain editable. Before creation, cells are blank and
-   disabled; future dates are read-only. Unchanged amounts retain their original
-   stored precision, even if the display rounds them to two decimals.
-6. **Study history:** click a Study Time cell to open the linked daily focus/
-   break editor. Its value is derived from those raw logs; the fixed numeric
-   goal is 8.00 credited hours. No independent total can disagree with Dashboard.
-7. **Groups and order:** Add/Edit Habit includes Long-term (white) and Short-term
-   (blue). Long-term rows form the first block. Drag a habit name on the left
-   within its block to reorder. Edit its group to move between blocks. Names,
-   types, goals, units, classification, and order save locally; definition edits
-   preserve earlier values and their recorded goal/type/unit metadata.
-8. **Manage habits:** the visible count includes every habit. Add is disabled
-   at 20. Deleting asks for confirmation and removes the definition and its logs;
-   Study Time remains required for Dashboard accounting. Archiving has been
-   removed. Previously archived habits are restored with history, with a recovery
-   notice. Duplicate recovered names receive a suffix; their original names
-   remain in recovery metadata. If legacy recovery produces more than 20, all
-   are kept and adding stays disabled until the total is below 20.
-9. **Sidebar:** Dashboard stays fixed first. Drag Calendar/Habits below it to
-   reorder. Close and reopen to confirm tab order, habit groups/order, calendar
-   entries, and daily habit values survive.
+1. **Dashboard:** the live local date and 12-hour AM/PM clock stay at the top.
+   Study Time combines focus, logged breaks, credited time, earned break credit,
+   and balance. Focus adds 50.00 minutes and earns 10.00 break minutes; a logged
+   break adds 10.00 credited minutes. Unused credit never counts. Undo removes
+   one logged period, including its earned credit when undoing focus. Each date
+   has its own balance. The eight-section bar stops filling at 8.00 credited
+   hours, with a closed final border; actual totals and percentages stay uncapped.
+2. **Widgets:** the Dashboard's **Widgets** menu shows/hides Study Time and Week
+   calendar. **Arrange widgets…** provides Up/Down buttons and visibility
+   checkboxes. Changes save immediately and survive restart. The menu and clock
+   remain available with every widget hidden. Hiding a widget does not delete logs.
+3. **Week calendar:** arrows toggle this week/next week, defaulting to this week,
+   Sunday–Saturday. Entries use their measured wrapped height; expansion appears
+   only when the day is actually full. Open Calendar, event editing/completion,
+   recurrence, and drag moves retain their existing behavior. Untimed entries
+   display only their titles. The Calendar tab retains Week/Month and filters.
+4. **Habits:** the current monthly grid fits every day and up to 20 rows without
+   scrolling. Existing compact cell rendering is retained. Previous/current/next
+   month navigation reviews history; month rollover follows the new month. Click
+   check-ins to toggle; double-click numeric amounts. Earlier tracked days remain
+   editable. Before creation is blank/non-editable; future dates are read-only.
+   Study Time cells open the same combined manual logger for that selected day.
+5. **Targets and units:** Add/Edit Habit offers done/not-done or numeric tracking,
+   a numeric target/unit, and long-term (white) or short-term (blue) classification.
+   When editing, choose **Effective from** for target/type/unit changes. Dates
+   before it retain their old targets, units, types, and completion outcomes;
+   editing an earlier amount uses that earlier date's target. A new change applies
+   from its date forward, replacing later planned targets. Choose a future date
+   to schedule a change. Name/group edits alone preserve planned targets.
+6. **Manage habits:** drag names within each colored group to save their order.
+   Click a name to select Edit/Delete, including in months with only blank cells.
+   The 20-habit limit includes both defaults. Deleting requires confirmation and
+   removes that definition and its history; Study Time remains required for the
+   linked eight-hour accounting. There are no archive controls. Legacy archived
+   definitions and history are recovered; an over-limit legacy collection is kept
+   intact and adding remains disabled until below 20.
+7. **Manage tabs:** Dashboard stays visible and first. Drag visible Calendar/Habits
+   below it to reorder. **Manage tabs** shows/hides them and always remains in the
+   sidebar, even with both hidden. Visibility and complete ordering save locally.
+   Hiding a tab keeps its records and Dashboard data; Dashboard links can still
+   open the hidden section. Showing it through Manage tabs restores its button.
+8. Measurements, totals, numeric targets, and percentages display exactly two
+   decimals. Raw integer study minutes and stored numeric precision are retained;
+   opening an amount/target editor without changing the value does not round it.
 
-### Separate tab databases and safe legacy migration
+### Database files and location controls
 
-All files stay in the same stable per-user **LifeDashboard** directory:
+All files stay in the fixed per-user **LifeDashboard** directory:
 
-- Windows: `%LOCALAPPDATA%\LifeDashboard`.
-- macOS: `~/Library/Application Support/LifeDashboard`.
-- Linux: `$XDG_DATA_HOME/LifeDashboard`, defaulting to
-  `~/.local/share/LifeDashboard` for unset/relative XDG paths.
-
-| File | Owner / schema |
+| OS | Directory |
 |---|---|
-| `calendar.sqlite3` | Calendar records and recurring exceptions; version 7 |
-| `habits.sqlite3` | Habit definitions, groups/order, daily focus/break counters, and dated values/history; version 1 |
-| `settings.sqlite3` | Global sidebar-order preferences; version 1 |
+| Windows | `%LOCALAPPDATA%\LifeDashboard` |
+| macOS | `~/Library/Application Support/LifeDashboard` |
+| Linux | `$XDG_DATA_HOME/LifeDashboard`, defaulting to `~/.local/share/LifeDashboard` for unset/relative XDG paths |
 
-Dashboard reads the Calendar and Habits owners and has no database. Future
-persistent tabs will get their own SQLite files. Paths are independent of the
-source folder, branch, working directory, app title, and virtual environment.
-Use **Data locations** or `python -m life_dashboard --print-db-path` to print
-locations without opening or creating databases.
+| File | Owner / current schema | Where its path is shown |
+|---|---|---|
+| `calendar.sqlite3` | Calendar entries/exceptions, version 7 | Calendar → Database location |
+| `habits.sqlite3` | Definitions, group/order, logs, and effective target history, version 2 | Habits → Database location |
+| `settings.sqlite3` | App preferences: tab visibility/order and Dashboard layout, version 1 | `python -m life_dashboard --print-db-path` |
 
-Legacy combined Calendar versions 4–6 are migrated automatically:
+The per-tab buttons display **only the file path** in a message; they do not open
+folders. There is no global/sidebar Data locations button. Dashboard reads the
+Calendar and Habits owners and has no database. Paths remain independent of the
+source folder, branch, virtual environment, and app title.
 
-1. Lock preparation between new app instances and take a SQLite-consistent
-   `calendar.before-split-<timestamp>-<id>.sqlite3` backup. Verify the full original
-   schema/version and records. Keep the original file in place during staging.
-2. Upgrade a copy if necessary, then build separate staged databases. Verify
-   every migrated record, raw numeric precision, IDs, exceptions, timestamps,
-   revisions, and history metadata. Run integrity and foreign-key checks.
-3. Write a durable `storage-split.json` manifest with verified fingerprints,
-   then atomically install each verified destination. Retain the original backup.
-   If interrupted, finish that pending installation before either tab opens.
-   Refuse changed/missing files or ambiguous existing destinations instead of
-   overwriting them. A completed migration never reimports over later edits.
+### Full backup and restore
 
-The backup contains the complete original combined database. Keep it private
-and outside Git, along with the manifest and populated owner files. A failed
-backup or staging verification leaves the original unchanged. Unknown/newer/
-incomplete schemas are refused, never reset. Use this updated branch after
-migration: older builds cannot read the newer Calendar schema. The standalone
-Calendar launcher also performs split preparation safely before opening its file.
-Calendar versions 1–3 retain the existing ordered backup/migration workflow.
+Use the persistent sidebar **Backup/restore** button:
 
-Raw focus/break values stay integer minutes; numeric habits store absolute daily
-amounts at full stored precision. Two-decimal formatting does not feed rounded
-values back into calculations. History before creation stays blank; existing
-legacy backfilled records remain visible through the earlier tracking-start
-compatibility migration. See [requirements](docs/requirements.md),
-[decisions](docs/decisions.md), and [roadmap](docs/roadmap.md) for the current design.
+1. **Create full backup…** saves one `.ldbackup` file containing Calendar, Habits,
+   and all saved preferences. The file is a ZIP container with an application
+   manifest, record fingerprints, and SHA-256 checksums. Writers are paused while
+   coherent SQLite snapshots are taken. The finished backup is verified before
+   replacing a previously selected backup file.
+2. **Restore full backup…** selects a `.ldbackup`, validates its complete contents,
+   supported schemas, integrity/foreign keys, records, and preferences, then asks
+   for confirmation. Close other LifeDashboard instances first.
+3. Before replacing anything, restore makes a verified full safety backup of the
+   current data beside the databases:
+   `LifeDashboard-before-restore-<timestamp>-<id>.ldbackup`.
+4. Verified candidates are staged persistently. Current handles close, each file
+   is installed atomically and verified, and the app reopens all owners and
+   reloads layout/data. A durable `storage-restore.json` tracks interrupted work;
+   startup completes pending recovery before normal database access. If another
+   instance blocks replacement, close it and reopen LifeDashboard.
+5. Invalid, incomplete, unsupported, or changed candidates are refused without
+   resetting current data. A failed backup leaves an existing selected archive
+   intact. Restore refuses newer current writes rather than overwriting them;
+   original safety backups and staged candidates remain available after errors.
+
+Keep populated databases, `.ldbackup` archives, and recovery manifests private
+and outside Git. There is no sync or CSV export. The requirements, decisions,
+and roadmap documents are intentionally unchanged for this refinement.
+
+### Automatic upgrades and data preservation
+
+Legacy combined Calendar schemas 4–6 still migrate through a verified original
+`calendar.before-split-<timestamp>-<id>.sqlite3` backup and staged separate files.
+Every calendar row/exception and raw habit value is compared before switching;
+`storage-split.json` resumes an interrupted split. The original backup is retained.
+Calendar-only versions 1–3 retain their ordered backup/upgrade path.
+
+Existing Habits version 1 upgrades to version 2 by adding `habit_targets` with
+per-habit effective dates, types, goals, and units. A
+`habits.before-v1-to-v2-<timestamp>-<id>.sqlite3` backup is made first. All original
+habit/log tables stay unchanged; earlier recorded metadata seeds the timeline
+so earlier completion results remain intact. Failed upgrades roll back. Older
+builds that do not understand the newer schema refuse it rather than reset it.
+
+Use this updated branch after upgrading. Replacing the source folder does not
+move or clear local data. Close older instances before installation.
 
 ### Verification
 
@@ -141,13 +160,12 @@ python -m compileall -q src/life_dashboard tests
 git diff --check
 ```
 
-On Windows/a graphical desktop, omit the `QT_QPA_PLATFORM=offscreen` prefix and
-use the installed environment's Python. Tests use temporary databases, never
-personal data. Coverage includes Calendar behavior, owner separation, verified
-legacy migration and backups, interrupted-install recovery and refusal on
-changed files, saved groups/order, tab preferences, numeric precision and
-formatting, full-grid fitting, past-day editing, month rollover, fixed bar
-geometry and overflow totals, and fresh-process save/reopen.
+Tests use disposable databases, not personal data. Checks cover Calendar flows,
+legacy splits, effective-target migration/history and rollback, numeric precision,
+full-grid fitting, saved visibility/layout/order, the live clock, closed segment
+borders, backup validation, retained safety backups, interrupted restore recovery,
+changed-data refusal, and reopen/restart behavior. On Windows/a graphical desktop,
+omit `QT_QPA_PLATFORM=offscreen` and use your installed environment's Python.
 
 ## Calendar-only prototype on `feature/calendar-prototype`
 
@@ -157,7 +175,7 @@ original multi-tab in-memory prototype and its files remain available below.
 The SQLite requirements and schema are documented in [requirements.md](docs/requirements.md),
 the design choices in [decisions.md](docs/decisions.md), and completed/future
 storage work in [roadmap.md](docs/roadmap.md). Those planning documents include the current per-tab persistence design. The calendar interaction and version-3 foundation
-are described below; this habit branch uses Calendar schema version 7 and separate Habits/settings files
+are described below; this habit branch uses Calendar schema version 7, Habits version 2, and a separate settings file
 as described above. The older in-memory UI files are unchanged.
 
 ### Run the Calendar prototype

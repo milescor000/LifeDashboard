@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 import sqlite3
 from uuid import uuid4
+from PySide6.QtCore import QLockFile
 
 
 def backup_database(connection, path, tag):
@@ -12,6 +13,17 @@ def backup_database(connection, path, tag):
     with closing(sqlite3.connect(backup)) as destination:
         connection.backup(destination)
     return backup
+
+
+@contextmanager
+def data_write_lock(path):
+    lock=QLockFile(str(Path(path).parent/'.data-recovery.lock'))
+    if not lock.tryLock(10000):
+        raise OSError('A backup or restore is running. Wait for it to finish, then retry.')
+    try:
+        yield
+    finally:
+        lock.unlock()
 
 
 class SQLiteStore:
@@ -30,14 +42,15 @@ class SQLiteStore:
 
     @contextmanager
     def transaction(self):
-        self.connection.execute('BEGIN IMMEDIATE')
-        try:
-            yield
-            self.connection.execute('COMMIT')
-        except Exception:
-            if self.connection.in_transaction:
-                self.connection.execute('ROLLBACK')
-            raise
+        with data_write_lock(self.path):
+            self.connection.execute('BEGIN IMMEDIATE')
+            try:
+                yield
+                self.connection.execute('COMMIT')
+            except Exception:
+                if self.connection.in_transaction:
+                    self.connection.execute('ROLLBACK')
+                raise
 
     def close(self):
         if self.connection is not None:

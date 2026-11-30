@@ -17,6 +17,7 @@ from PySide6.QtCore import QLockFile
 
 from .calendar_store import CalendarStore, StoreError
 from .habit_store import HabitStore
+from .habit_schema import seed_target_history
 from .sqlite_store import backup_database
 
 CALENDAR_TABLES = ('calendar_events','calendar_exclusions','calendar_overrides','calendar_legacy_entries')
@@ -86,6 +87,7 @@ def verify_habit_copy(source, destination):
             raise StoreError('Habit definition verification failed; original retained.')
         recovered += bool(row['archived'])
     copy_rows(source,destination,'habit_logs')
+    seed_target_history(destination)
     return recovered
 
 
@@ -134,6 +136,8 @@ def prepare_databases(calendar_path):
     if not lock.tryLock(10000):
         raise StoreError('Another app is preparing local storage. Close older instances and retry.')
     try:
+        from .data_recovery import resume_restore
+        resume_restore(directory)
         manifest_path = directory/'storage-split.json'
         if manifest_path.exists():
             manifest = json.loads(manifest_path.read_text(encoding='utf-8'))

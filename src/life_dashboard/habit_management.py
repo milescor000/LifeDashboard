@@ -3,14 +3,14 @@ import calendar
 from datetime import date, timedelta
 import sqlite3
 
-from PySide6.QtCore import Qt, QTimer, QRect
+from PySide6.QtCore import Qt, QTimer, QRect, QDate
 from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox,
     QFormLayout, QHBoxLayout, QHeaderView, QLineEdit, QMessageBox,
     QStyle, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
-from .calendar_app import button, label
+from .calendar_app import button, label, date_edit
 from .calendar_store import StoreError
 from .habit_store import MAX_HABITS
 from .study_widget import StudyWidget
@@ -49,16 +49,26 @@ class HabitEditor(QDialog):
         self.form.addRow('Group',self.term)
         self.form.addRow('Numeric goal', self.goal)
         self.form.addRow('Unit', self.unit)
+        self.effective=date_edit(date.today())
+        self.effective.setToolTip('The target, type, and unit apply from this date forward.')
         if habit:
-            self.form.addRow(label('Past values and their recorded type/goal/unit are retained. An edited day uses the current definition.', True))
-        if study:
-            self.form.addRow(label('Study Time is linked to focus + logged breaks. Its numeric goal remains 8 credited hours.', True))
+            self.effective.setMinimumDate(QDate(habit.created_on.year,habit.created_on.month,habit.created_on.day))
+        self.form.addRow('Effective from',self.effective)
+        self.form.setRowVisible(self.effective,habit is not None and not study)
+        if habit and not study:
+            self.effective.dateChanged.connect(self.load_target)
         self.kind.currentIndexChanged.connect(self.update_fields)
         self.update_fields()
         controls = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         controls.accepted.connect(self.save)
         controls.rejected.connect(self.reject)
         self.form.addRow(controls)
+
+    def load_target(self,value):
+        if self.habit is None:return
+        target=self.manager.host.store.target_for_day(self.habit,value.toPython())
+        self.kind.setCurrentIndex(self.kind.findData(target['kind']))
+        self.goal.load(target['goal']);self.unit.setText(target['unit'])
 
     def update_fields(self):
         numeric = self.kind.currentData() == 'quantity'
@@ -73,7 +83,7 @@ class HabitEditor(QDialog):
                 '10-minute goal' if self.habit and self.habit.id=='scripture' else
                 self.habit.unit if self.habit and self.habit.kind=='check' else '')
         if self.habit:
-            action = lambda: self.manager.host.store.update_habit(self.habit, self.name.text(), goal, unit, kind=kind,term=self.term.currentData())
+            action = lambda: self.manager.host.store.update_habit(self.habit, self.name.text(), goal, unit, kind=kind,term=self.term.currentData(),effective_date=self.effective.date().toPython())
         else:
             action = lambda: self.manager.host.store.add_habit(self.name.text(), kind, goal, unit,term=self.term.currentData())
         if self.manager.host.perform_habit(action):
@@ -224,9 +234,12 @@ class MonthlyHabitsPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0,0,0,0)
         layout.setSpacing(4)
-        title = label('Habits • monthly tracking')
+        title = label('Habits')
         title.setObjectName('heading')
-        layout.addWidget(title)
+        heading=QHBoxLayout()
+        heading.addWidget(title,1)
+        heading.addWidget(button('Database location',lambda:QMessageBox.information(self,'Habits database',str(self.host.store.path))))
+        layout.addLayout(heading)
         controls = QHBoxLayout()
         controls.addWidget(button('‹ Previous month', lambda: self.move_month(-1)))
         controls.addWidget(button('Current month', self.current_month))
@@ -246,13 +259,13 @@ class MonthlyHabitsPanel(QWidget):
         self.limit_message = label('', True)
         layout.addWidget(self.limit_message)
         legend = QHBoxLayout()
-        long_label = label('Long-term • white')
+        long_label = label('Long-term')
         long_label.setStyleSheet('color: white;')
-        short_label = label('Short-term • blue')
+        short_label = label('Short-term')
         short_label.setStyleSheet('color: #80bdff;')
         legend.addWidget(long_label)
         legend.addWidget(short_label)
-        legend.addWidget(label('Drag habit names within their group. Double-click numeric cells; click check-ins.',True),1)
+        legend.addWidget(label('Click to check in; double-click amounts. Drag habit names within each group.',True),1)
         layout.addLayout(legend)
         self.grid = MonthGrid(self)
         self.grid.setVerticalHeader(HabitNames(self))
@@ -273,7 +286,7 @@ class MonthlyHabitsPanel(QWidget):
         layout.addWidget(self.grid, 1)
         self.summary = label('', True)
         layout.addWidget(self.summary)
-        layout.addWidget(label('✓ Goal met   × Missed   ○ Pending today   · Future   Blank: before creation. Hover for values/goals; click Study Time for linked logs.', True))
+        layout.addWidget(label('✓ Met   × Missed   ○ Pending   · Future   Blank: before creation', True))
 
     def select_habit_row(self,row):
         if not 0 <= row < len(self.habits):
@@ -381,9 +394,9 @@ class MonthlyHabitsPanel(QWidget):
             return
         if habit.id == 'study':
             self.open_study(day)
-        elif habit.kind == 'check':
+        elif self.targets[habit.id,day]['kind'] == 'check':
             record = self.records.get((habit.id, day), {})
-            met = record.get('value', 0) >= record.get('recorded_goal', habit.goal)
+            met = record.get('value', 0) >= self.targets[habit.id,day]['goal']
             self.host.perform_habit(lambda: self.host.store.set_habit_value(habit, day, float(not met)))
 
     def refresh(self):
@@ -391,16 +404,18 @@ class MonthlyHabitsPanel(QWidget):
         active = self.host.store.list_habits()
         end = self.anchor.replace(day=calendar.monthrange(self.anchor.year, self.anchor.month)[1])
         records = self.host.store.month_records(self.anchor, end)
+        self.targets=self.host.store.month_targets(self.anchor,end)
         previous = self.selected()
         self.habits, self.records = habits, records
         self.days = [self.anchor + timedelta(days=i) for i in range(end.day)]
         self.month_title.setText(self.anchor.strftime('%B %Y'))
         self.count.setText(f'{len(active)} of {MAX_HABITS} habits')
         self.add_button.setEnabled(len(active) < MAX_HABITS)
-        self.limit_message.setText('All 20 slots are in use. Delete a habit to free a slot.' if len(active) >= MAX_HABITS else 'Study Time stays linked to Dashboard. Select a row to edit or delete other habits.')
+        self.limit_message.setText('All 20 slots are in use. Delete a habit to free a slot.' if len(active) >= MAX_HABITS else '')
         recovered = self.host.store.connection.execute('SELECT count(*) FROM legacy_habit_metadata WHERE was_archived=1').fetchone()[0]
         if recovered:
             self.limit_message.setText(self.limit_message.text()+f' Recovered {recovered} formerly archived habits with their history.')
+        self.limit_message.setVisible(bool(self.limit_message.text()))
         self.grid.blockSignals(True)
         self.grid.setRowCount(len(habits))
         self.grid.setColumnCount(len(self.days))
@@ -415,10 +430,11 @@ class MonthlyHabitsPanel(QWidget):
                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 record = records.get((habit.id, day), {})
                 value = record.get('value', 0)
-                recorded_goal = record.get('recorded_goal') or habit.goal
-                recorded_kind = record.get('recorded_kind') or habit.kind
-                unit = record.get('recorded_unit', habit.unit)
-                item.setData(Qt.ItemDataRole.UserRole, {'habit': habit, 'day': day, 'value': value, 'unit': habit.unit})
+                target=self.targets[habit.id,day]
+                recorded_goal=target['goal']
+                recorded_kind=target['kind']
+                unit=target['unit']
+                item.setData(Qt.ItemDataRole.UserRole, {'habit': habit, 'day': day, 'value': value, 'unit': unit})
                 flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
                 if day < habit.created_on:
                     item.setToolTip(f'Not tracked before {habit.created_on:%b %d, %Y}')
@@ -437,9 +453,9 @@ class MonthlyHabitsPanel(QWidget):
                     item.setText(f'{shown}\n{symbol}' if recorded_kind in ('study', 'quantity') else symbol)
                     item.setBackground(QColor('#173f29' if met else '#392326' if status == 'missed' else '#202d25'))
                     item.setForeground(QColor('#a8ffc6' if met else '#ffb9bd' if status == 'missed' else '#edf1ec'))
-                    item.setToolTip(f'{habit.name} • {day:%b %d, %Y}\nSaved value: {measurement(value)} {unit}\nRecorded goal: {measurement(recorded_goal)} {unit}\nType: {recorded_kind}' + ('\nClick to edit linked study logs.' if habit.id == 'study' else ''))
+                    item.setToolTip(f'{habit.name} • {day:%b %d, %Y}\nSaved value: {measurement(value)} {unit}\nTarget: {measurement(recorded_goal)} {unit}' + ('\nClick to edit linked study logs.' if habit.id == 'study' else ''))
                     item.setData(Qt.ItemDataRole.AccessibleTextRole, item.toolTip())
-                    if habit.kind == 'quantity':
+                    if recorded_kind == 'quantity':
                         flags |= Qt.ItemFlag.ItemIsEditable
                     item.setFlags(flags)
                 self.grid.setItem(row, column, item)

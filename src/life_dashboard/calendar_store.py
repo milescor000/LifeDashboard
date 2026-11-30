@@ -14,6 +14,7 @@ import sys
 from uuid import uuid4
 
 from .state import Event, Occurrence, OccurrenceOverride
+from .sqlite_store import data_write_lock
 from .calendar_policy import CATEGORIES, DAY_GROUPS, default_urgency, effective_urgency, occurrence_sort_key
 
 SCHEMA_VERSION = 7
@@ -209,14 +210,15 @@ class CalendarStore:
 
     @contextmanager
     def transaction(self):
-        self.connection.execute("BEGIN IMMEDIATE")
-        try:
-            yield
-            self.connection.execute("COMMIT")
-        except Exception:
-            if self.connection.in_transaction:
-                self.connection.execute("ROLLBACK")
-            raise
+        with data_write_lock(self.path):
+            self.connection.execute('BEGIN IMMEDIATE')
+            try:
+                yield
+                self.connection.execute('COMMIT')
+            except Exception:
+                if self.connection.in_transaction:
+                    self.connection.execute('ROLLBACK')
+                raise
 
     def _migrate(self):
         version = self.connection.execute("PRAGMA user_version").fetchone()[0]
