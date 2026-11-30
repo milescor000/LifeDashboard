@@ -205,6 +205,10 @@ class HabitNames(QHeaderView):
         painter.drawText(rect.adjusted(6,0,-4,0),Qt.AlignmentFlag.AlignVCenter,text)
         if index==0 or self.panel.habits[index-1].term!=habit.term:
             painter.drawLine(rect.topLeft(),rect.topRight())
+        selected=self.panel.selected()
+        if selected and selected.id==habit.id:
+            painter.setPen(QColor('#8cf0ad'))
+            painter.drawRect(rect.adjusted(0,0,-1,-1))
         painter.restore()
 
 class MonthlyHabitsPanel(QWidget):
@@ -214,6 +218,7 @@ class MonthlyHabitsPanel(QWidget):
         self.anchor = date.today().replace(day=1)
         self.observed_month = (self.anchor.year, self.anchor.month)
         self.habits, self.days = [], []
+        self.selected_header_id = None
         self.records = {}
         self.study_dialogs = []
         layout = QVBoxLayout(self)
@@ -263,19 +268,37 @@ class MonthlyHabitsPanel(QWidget):
         self.grid.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.grid.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.grid.cellClicked.connect(self.cell_clicked)
-        self.grid.itemSelectionChanged.connect(self.update_actions)
-        self.grid.verticalHeader().sectionClicked.connect(lambda row: self.grid.setCurrentCell(row, 0))
+        self.grid.itemSelectionChanged.connect(self.cell_selection_changed)
+        self.grid.verticalHeader().sectionClicked.connect(self.select_habit_row)
         layout.addWidget(self.grid, 1)
         self.summary = label('', True)
         layout.addWidget(self.summary)
         layout.addWidget(label('✓ Goal met   × Missed   ○ Pending today   · Future   Blank: before creation. Hover for values/goals; click Study Time for linked logs.', True))
 
+    def select_habit_row(self,row):
+        if not 0 <= row < len(self.habits):
+            return
+        # Management selection is independent of whether any day is editable.
+        self.grid.blockSignals(True)
+        self.grid.clearSelection()
+        self.grid.setCurrentCell(-1,-1)
+        self.grid.blockSignals(False)
+        self.selected_header_id = self.habits[row].id
+        self.update_actions()
+
+    def cell_selection_changed(self):
+        self.selected_header_id = None
+        self.update_actions()
+
     def selected(self):
+        if self.selected_header_id is not None:
+            return next((habit for habit in self.habits if habit.id==self.selected_header_id),None)
         row = self.grid.currentRow()
         return self.habits[row] if 0 <= row < len(self.habits) else None
 
     def update_actions(self):
         habit = self.selected()
+        self.grid.verticalHeader().viewport().update()
         self.edit_button.setEnabled(habit is not None)
         self.delete_button.setEnabled(habit is not None and habit.id != 'study')
         self.delete_button.setToolTip('Study Time is required for Dashboard accounting.' if habit and habit.id == 'study' else 'Permanently delete this habit and all its logs after confirmation')

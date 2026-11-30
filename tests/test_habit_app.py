@@ -386,6 +386,21 @@ class HabitAppTests(unittest.TestCase):
         self.assertLessEqual(events.visible_count,large_count)
 
 
+    def test_habit_name_selects_management_even_with_no_tracked_cells_in_month(self):
+        w=self.window;panel=w.habits
+        habit=self.store.add_habit('Header selected')
+        panel.anchor=(date.today().replace(day=1)-timedelta(days=1)).replace(day=1)
+        w.navigate(2);self.app.processEvents()
+        row=self.row(habit.id);header=panel.grid.verticalHeader()
+        self.assertTrue(all(panel.grid.item(row,c).flags()==Qt.ItemFlag.NoItemFlags for c in range(panel.grid.columnCount())))
+        QTest.mouseClick(header.viewport(),Qt.MouseButton.LeftButton,pos=QPoint(50,header.sectionViewportPosition(row)+header.sectionSize(row)//2))
+        self.app.processEvents()
+        self.assertEqual(panel.selected().id,habit.id)
+        self.assertTrue(panel.edit_button.isEnabled());self.assertTrue(panel.delete_button.isEnabled())
+        with patch('life_dashboard.habit_management.HabitEditor') as editor:
+            panel.edit_button.click();editor.assert_called_once_with(panel,panel.selected())
+        self.assertEqual(self.store.habit_value(habit,date.today()),0)
+
 
 if __name__ == '__main__':
     unittest.main()
