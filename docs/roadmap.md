@@ -1,56 +1,65 @@
 # Roadmap
 
-This is a high-level sequence for building LifeDashboard while requirements are still being gathered.
+Current focus: refine the runnable Dashboard / Calendar / Habits prototype.
+The earlier multi-tab in-memory prototype remains separate; Quotes, Projects,
+Statistics, and To-dos integration are deferred.
 
-Current focus: finalize the independent Calendar-only prototype and its SQLite
-storage foundation before integrating the other dashboard tabs. The earlier
-multi-tab prototype remains available with in-memory data.
+## Completed prototype foundation
 
-## 1. Finish initial product decisions
+- [x] Integrate the persistent Calendar with Dashboard and Habits, retaining
+  category colors, Week/Month views, recurrence, date/time rules, completion,
+  editing, dragging, and independent single-date red Exams & projects entries.
+- [x] Persist manual focus/break accounting and Scripture/custom habit history.
+  Keep raw integer study logs, daily balances, atomic increments/corrections,
+  historical review, and the fixed eight-hour credited-time rule.
+- [x] Add a full monthly habit grid, editable check-ins/numeric totals, goals and
+  units, creation-date blanks, recorded history metadata, and confirmed deletion.
+- [x] Fit all dates and up to 20 habits without either scrollbar, including
+  31-day months at the supported minimum 1180 × 760 window size.
+- [x] Remove archiving; restore every saved archived definition and its history,
+  retaining recovery metadata and all records even in a legacy over-limit set.
+- [x] Add white long-term and blue short-term groups, saved classification, and
+  drag ordering within each group. Enforce 20 total for new additions.
+- [x] Keep Dashboard first; allow saved drag ordering of Calendar/Habits below it.
+- [x] Show a live local date/12-hour AM/PM clock on Dashboard, combined study and
+  break information, and exactly eight fixed progress segments with uncapped
+  actual totals/percentage. Display measurements to two decimals only at the UI.
+- [x] Display one current/next Dashboard week; fill day boxes using measured
+  wrapped event heights and expand only when entries actually overflow.
 
-- Resolve the open questions in [requirements.md](requirements.md).
-- Agree on the main-page layout and calendar views.
+## Tab-owned local storage
 
-## 2. Calendar storage foundation
+- [x] Keep the stable per-user application-data directory outside the repository.
+  Calendar owns `calendar.sqlite3` (v7), Habits owns `habits.sqlite3` (v1), and
+  global navigation preferences own `settings.sqlite3` (v1).
+- [x] Back up the legacy combined database and migrate through verified staged
+  files before switching readers/writers. Retain original backup, IDs, records,
+  exceptions, timestamps, revisions, precision, and history metadata.
+- [x] Use a durable manifest and fingerprints to resume interrupted installation
+  before either owner opens. Refuse ambiguous existing destinations, changed
+  files, unsupported/incomplete schemas, and backup/verification failures.
+- [x] Verify split preservation, legacy 4/5/6 upgrades, restart behavior,
+  interruption recovery, failure safety, and existing Calendar flows using only
+  disposable databases. Never commit populated databases or migration manifests.
+- [ ] Continue adding future schema updates as independent, versioned owner
+  migrations with backups and data-retention checks; never reset user data.
 
-- [x] Use local SQLite at a stable per-user application data path outside the
-  repository: `LifeDashboard/calendar.sqlite3`. Reopen saved entries across
-  application updates, source-folder replacements, and branches.
-- [x] Implement schema version 1 (`calendar_events`) and version 2 (recurring
-  `calendar_exclusions`, `calendar_overrides`, and moved-date index), tracked
-  by `PRAGMA user_version`. See [schema requirements](requirements.md#sqlite-calendar-storage)
-  and the canonical migrations in [calendar_store.py](../src/life_dashboard/calendar_store.py).
-- [x] Save entry changes and recurring exceptions atomically, with stable IDs,
-  foreign keys, timestamps, and revision checks against stale edits.
-- [x] Back up existing versioned databases before upgrades; abort on backup
-  failure, roll back failed migrations, and refuse unsupported or unrecognized
-  schemas without replacing existing data.
-- [x] Verify first-run emptiness, reopening/editing/deletion, recurring
-  exceptions, backups, rollback, and stale-write protection using temporary
-  databases; keep populated databases and migration backups out of Git.
-- [ ] Continue refining the Calendar UI through desktop use while preserving
-  saved entries and the established database location.
-- [ ] Add future schema changes as ordered, non-destructive migrations with
-  backup and data-retention checks; do not reset calendar data to upgrade.
+## Next refinement and integration
 
-## 3. Build the first usable dashboard
+- [ ] Review compact grid readability and drag/reorder behavior on the laptop,
+  including display scaling and large numeric values; refine based on use.
+- [ ] Finalize Calendar and Habits behavior before adding additional tabs.
+- [ ] Integrate future To-dos, Statistics, Quotes, and Projects incrementally;
+  each data-owning tab gets a separate named SQLite file. Dashboard reads from
+  the relevant owners and gets storage only if it later owns unique records.
+- [ ] Connect scheduled to-dos to their future list without duplicating calendar
+  records or changing their existing planned-work-day meaning.
+- [ ] Resolve remaining product questions in [requirements.md](requirements.md).
 
-- [ ] Integrate the finalized Calendar widgets and storage layer into the
-  normal sidebar layout without relocating the database or discarding entries.
-- [ ] Connect Dashboard calendar views and To-dos to the same saved calendar
-  records. The Calendar-only launcher's brown entries currently stand alone.
-- [ ] Bring the existing study-time, scripture-study, other habits, quotes,
-  project next steps, and statistics interfaces into the integrated dashboard.
-- [ ] Design persistent schemas for those additional features only when their
-  integration is undertaken. Extend the versioned database without rewriting
-  or deleting existing calendar records; their current prototype state remains
-  in memory until then.
-- [ ] Keep event colors and habit goals readable and easy to use.
+## Packaging and later work
 
-## 4. Refine and package
-
-- Improve usability based on actual use.
-- Keep setup, database-location, schema, and migration instructions current.
-- Add user-facing full backup/restore and CSV export in a later phase, with an
-  explicit import action. Existing pre-migration backups only protect upgrades.
-- Prepare a convenient way to run the app on the laptop.
+- Keep run, database-location, schema, and migration documentation current.
+- Prepare a convenient laptop launcher.
+- Add user-facing full backup/restore and CSV export in a later phase with an
+  explicit import action. Automatic migration backups remain upgrade protection.
+- Keep automatic sync deferred.

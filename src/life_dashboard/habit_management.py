@@ -3,17 +3,18 @@ import calendar
 from datetime import date, timedelta
 import sqlite3
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor
+from PySide6.QtCore import Qt, QTimer, QRect
+from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+    QComboBox, QDialog, QDialogButtonBox,
     QFormLayout, QHBoxLayout, QHeaderView, QLineEdit, QMessageBox,
-    QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QStyle, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 from .calendar_app import button, label
 from .calendar_store import StoreError
 from .habit_store import MAX_HABITS
 from .study_widget import StudyWidget
+from .number_format import MeasurementEditor, measurement
 
 ERRORS = (sqlite3.Error, StoreError, ValueError, KeyError, OSError)
 
@@ -32,16 +33,20 @@ class HabitEditor(QDialog):
         study = habit is not None and habit.id == 'study'
         self.kind.setCurrentIndex(1 if study else self.kind.findData(habit.kind) if habit else 0)
         self.kind.setEnabled(not study)
-        self.goal = QDoubleSpinBox()
-        self.goal.setDecimals(4)
-        self.goal.setRange(.0001, 1_000_000_000)
-        self.goal.setValue(8 if study else habit.goal if habit else 1)
+        self.goal = MeasurementEditor()
+        self.goal.setMinimum(0)
+        self.goal.load(8 if study else habit.goal if habit else 1)
         self.unit = QLineEdit('hours' if study else habit.unit if habit else '')
         self.unit.setPlaceholderText('e.g. hours, pages, repetitions')
         self.goal.setEnabled(not study)
         self.unit.setEnabled(not study)
         self.form.addRow('Name', self.name)
         self.form.addRow('Habit type', self.kind)
+        self.term = QComboBox()
+        self.term.addItem('Long-term • white','long')
+        self.term.addItem('Short-term • blue','short')
+        self.term.setCurrentIndex(self.term.findData(habit.term) if habit else 0)
+        self.form.addRow('Group',self.term)
         self.form.addRow('Numeric goal', self.goal)
         self.form.addRow('Unit', self.unit)
         if habit:
@@ -63,12 +68,14 @@ class HabitEditor(QDialog):
     def save(self):
         study = self.habit is not None and self.habit.id == 'study'
         kind = 'study' if study else self.kind.currentData()
-        goal = 480 if study else self.goal.value() if kind == 'quantity' else 1
-        unit = 'minutes' if study else self.unit.text() if kind == 'quantity' else ''
+        goal = 480 if study else self.goal.precise_value() if kind == 'quantity' else 1
+        unit = ('minutes' if study else self.unit.text() if kind == 'quantity' else
+                '10-minute goal' if self.habit and self.habit.id=='scripture' else
+                self.habit.unit if self.habit and self.habit.kind=='check' else '')
         if self.habit:
-            action = lambda: self.manager.host.store.update_habit(self.habit, self.name.text(), goal, unit, kind=kind)
+            action = lambda: self.manager.host.store.update_habit(self.habit, self.name.text(), goal, unit, kind=kind,term=self.term.currentData())
         else:
-            action = lambda: self.manager.host.store.add_habit(self.name.text(), kind, goal, unit)
+            action = lambda: self.manager.host.store.add_habit(self.name.text(), kind, goal, unit,term=self.term.currentData())
         if self.manager.host.perform_habit(action):
             self.accept()
 
@@ -78,22 +85,66 @@ class NumericDelegate(QStyledItemDelegate):
         super().__init__(panel.grid)
         self.panel = panel
 
+    def paint(self,painter,option,index):
+        # Qt's standard item margins/elision lose decimals in narrow day cells.
+        # Paint complete values/status ourselves, with no type text or ellipsis.
+        painter.save()
+        background=index.data(Qt.ItemDataRole.BackgroundRole)
+        foreground=index.data(Qt.ItemDataRole.ForegroundRole)
+        painter.fillRect(option.rect,background if background else QColor('#0e1611'))
+        painter.setPen(foreground.color() if foreground else QColor('#f5f5f5'))
+        lines=(index.data(Qt.ItemDataRole.DisplayRole) or '').split('\n')
+        heights=([int(option.rect.height()*.62),option.rect.height()-int(option.rect.height()*.62)]
+                 if len(lines)==2 else [option.rect.height()])
+        y=option.rect.y()
+        for number,text in enumerate(lines):
+            height=heights[number]
+            top=y
+            y+=height
+            if not text:
+                continue
+            font=QFont(option.font)
+            font.setPixelSize(min(12,max(8,int(height)-3)))
+            available=max(1,option.rect.width()-2)
+            while font.pixelSize()>8 and QFontMetrics(font).horizontalAdvance(text)>available:
+                font.setPixelSize(font.pixelSize()-1)
+            painter.setFont(font)
+            width=QFontMetrics(font).horizontalAdvance(text)
+            rect=QRect(option.rect.x()+1,top,int(available),height)
+            if width>available:
+                painter.save()
+                painter.translate(rect.x(),rect.y())
+                painter.scale(available/width,1)
+                painter.drawText(QRect(0,0,width,rect.height()),Qt.AlignmentFlag.AlignCenter,text)
+                painter.restore()
+            else:
+                painter.drawText(rect,Qt.AlignmentFlag.AlignCenter,text)
+        if option.state & (QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_HasFocus):
+            painter.setPen(QColor('#8cf0ad'))
+            painter.drawRect(option.rect.adjusted(0,0,-1,-1))
+        painter.restore()
+
     def createEditor(self, parent, option, index):
-        editor = QDoubleSpinBox(parent)
-        editor.setDecimals(4)
-        editor.setRange(0, 1_000_000_000)
+        editor = MeasurementEditor(parent)
+        editor.setMinimumWidth(110)
         editor.setSuffix(' ' + index.data(Qt.ItemDataRole.UserRole)['unit'])
         return editor
 
+    def updateEditorGeometry(self,editor,option,index):
+        rect = QRect(option.rect)
+        rect.setWidth(max(110,rect.width()))
+        rect.moveLeft(max(0,min(rect.x(),self.panel.grid.viewport().width()-rect.width())))
+        editor.setGeometry(rect)
+
     def setEditorData(self, editor, index):
-        editor.setValue(index.data(Qt.ItemDataRole.UserRole)['value'])
+        editor.load(index.data(Qt.ItemDataRole.UserRole)['value'])
         editor.selectAll()
 
     def setModelData(self, editor, model, index):
         data = dict(index.data(Qt.ItemDataRole.UserRole))
-        value = editor.value()
-        # Commit after Qt closes the cell editor, before rebuilding its table.
-        QTimer.singleShot(0, lambda: self.panel.save_numeric(data['habit'], data['day'], value))
+        value = editor.precise_value()
+        # Persist now; rebuild only after Qt finishes closing this editor.
+        self.panel.save_numeric(data['habit'], data['day'], value)
 
 
 class StudyDayDialog(QDialog):
@@ -108,6 +159,54 @@ class StudyDayDialog(QDialog):
         layout.addWidget(button('Close', self.accept))
 
 
+
+class MonthGrid(QTableWidget):
+    def __init__(self,panel):
+        super().__init__()
+        self.panel = panel
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        self.panel.fit_grid()
+
+
+class HabitNames(QHeaderView):
+    def __init__(self,panel):
+        super().__init__(Qt.Orientation.Vertical,panel.grid)
+        self.panel = panel
+        self.setSectionsMovable(True)
+        self.setSectionsClickable(True)
+        self.setMinimumSectionSize(1)
+        self.pending_move = None
+        self.sectionMoved.connect(self.remember_move)
+
+    def remember_move(self,logical,old,new):
+        self.pending_move = (logical,old,new)
+
+    def finish_move(self):
+        if self.pending_move is not None:
+            move,self.pending_move = self.pending_move,None
+            self.panel.group_reordered(*move)
+
+    def mouseReleaseEvent(self,event):
+        super().mouseReleaseEvent(event)
+        self.finish_move()
+
+    def paintSection(self,painter,rect,index):
+        if not 0 <= index < len(self.panel.habits):
+            return
+        habit = self.panel.habits[index]
+        color = QColor('#ffffff' if habit.term=='long' else '#80bdff')
+        painter.save()
+        painter.fillRect(rect,QColor('#19251e' if habit.term=='long' else '#172638'))
+        painter.setPen(color)
+        painter.setFont(self.font())
+        text = self.fontMetrics().elidedText(habit.name,Qt.TextElideMode.ElideRight,rect.width()-12)
+        painter.drawText(rect.adjusted(6,0,-4,0),Qt.AlignmentFlag.AlignVCenter,text)
+        if index==0 or self.panel.habits[index-1].term!=habit.term:
+            painter.drawLine(rect.topLeft(),rect.topRight())
+        painter.restore()
+
 class MonthlyHabitsPanel(QWidget):
     def __init__(self, host):
         super().__init__()
@@ -116,9 +215,10 @@ class MonthlyHabitsPanel(QWidget):
         self.observed_month = (self.anchor.year, self.anchor.month)
         self.habits, self.days = [], []
         self.records = {}
-        self.reset_scroll = True
         self.study_dialogs = []
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0,0,0,0)
+        layout.setSpacing(4)
         title = label('Habits • monthly tracking')
         title.setObjectName('heading')
         layout.addWidget(title)
@@ -135,31 +235,40 @@ class MonthlyHabitsPanel(QWidget):
         self.add_button = button('+ Add Habit', lambda: HabitEditor(self).exec())
         self.edit_button = button('Edit selected habit', self.edit_selected)
         self.delete_button = button('Delete selected habit…', self.delete_selected)
-        self.restore_button = button('Restore selected', self.restore_selected)
-        for widget in (self.add_button, self.edit_button, self.delete_button, self.restore_button):
+        for widget in (self.add_button, self.edit_button, self.delete_button):
             toolbar.addWidget(widget)
         layout.addLayout(toolbar)
         self.limit_message = label('', True)
         layout.addWidget(self.limit_message)
-        self.show_archived = QCheckBox('Include previously archived habits')
-        self.show_archived.toggled.connect(self.refresh_safely)
-        layout.addWidget(self.show_archived)
-        layout.addWidget(label('Click a check-in cell to toggle it. Double-click a numeric cell to enter its total. Click Study Time to edit the linked focus/break logs.', True))
-        self.grid = QTableWidget()
+        legend = QHBoxLayout()
+        long_label = label('Long-term • white')
+        long_label.setStyleSheet('color: white;')
+        short_label = label('Short-term • blue')
+        short_label.setStyleSheet('color: #80bdff;')
+        legend.addWidget(long_label)
+        legend.addWidget(short_label)
+        legend.addWidget(label('Drag habit names within their group. Double-click numeric cells; click check-ins.',True),1)
+        layout.addLayout(legend)
+        self.grid = MonthGrid(self)
+        self.grid.setVerticalHeader(HabitNames(self))
+        self.grid.setStyleSheet('QTableWidget { gridline-color: #29372d; } QTableWidget::item { padding: 0px; } QHeaderView::section { padding: 1px; font-size: 10px; }')
         self.grid.setAccessibleName('Habits by day of month')
         self.grid.setItemDelegate(NumericDelegate(self))
         self.grid.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self.grid.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.grid.horizontalHeader().setDefaultSectionSize(86)
-        self.grid.verticalHeader().setFixedWidth(210)
-        self.grid.verticalHeader().setDefaultSectionSize(58)
+        self.grid.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.grid.horizontalHeader().setMinimumSectionSize(1)
+        self.grid.horizontalHeader().setFixedHeight(30)
+        self.grid.verticalHeader().setFixedWidth(140)
+        self.grid.verticalHeader().setMinimumSectionSize(1)
+        self.grid.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.grid.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.grid.cellClicked.connect(self.cell_clicked)
         self.grid.itemSelectionChanged.connect(self.update_actions)
         self.grid.verticalHeader().sectionClicked.connect(lambda row: self.grid.setCurrentCell(row, 0))
         layout.addWidget(self.grid, 1)
         self.summary = label('', True)
         layout.addWidget(self.summary)
-        layout.addWidget(label('✓ Recorded goal met   × Missed past goal   ○ Today: below goal   · Future   Blank: before tracking began. Hover for values and recorded goals.', True))
+        layout.addWidget(label('✓ Goal met   × Missed   ○ Pending today   · Future   Blank: before creation. Hover for values/goals; click Study Time for linked logs.', True))
 
     def selected(self):
         row = self.grid.currentRow()
@@ -170,7 +279,6 @@ class MonthlyHabitsPanel(QWidget):
         self.edit_button.setEnabled(habit is not None)
         self.delete_button.setEnabled(habit is not None and habit.id != 'study')
         self.delete_button.setToolTip('Study Time is required for Dashboard accounting.' if habit and habit.id == 'study' else 'Permanently delete this habit and all its logs after confirmation')
-        self.restore_button.setVisible(habit is not None and habit.archived)
 
     def edit_selected(self):
         if self.selected():
@@ -183,9 +291,30 @@ class MonthlyHabitsPanel(QWidget):
         if QMessageBox.question(self, 'Permanently delete habit', f'Delete “{habit.name}” and ALL its saved history? This cannot be undone in the app.', QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             self.host.perform_habit(lambda: self.host.store.delete_habit(habit), 'Deleted the habit and its history.')
 
-    def restore_selected(self):
-        if self.selected():
-            self.host.perform_habit(lambda: self.host.store.archive_habit(self.selected(), False))
+    def fit_grid(self):
+        if not hasattr(self,'grid') or not self.grid.rowCount():
+            return
+        rows = self.grid.rowCount()
+        height = max(1,min(40,self.grid.viewport().height()//rows))
+        header = self.grid.verticalHeader()
+        header.blockSignals(True)
+        for row in range(rows):
+            self.grid.setRowHeight(row,height)
+        header.blockSignals(False)
+        font = self.grid.font()
+        font.setPixelSize(10 if self.grid.columnWidth(0)<34 or height<30 else 12)
+        self.grid.setFont(font)
+
+    def group_reordered(self,logical,old,new):
+        header = self.grid.verticalHeader()
+        ordered = [self.habits[header.logicalIndex(i)] for i in range(len(self.habits))]
+        if [h.term for h in ordered] != sorted((h.term for h in ordered),key=lambda term: 0 if term=='long' else 1):
+            self.host.statusBar().showMessage('Move habits within their own long-term or short-term group.',6000)
+            self.refresh_safely()
+            return
+        term = self.habits[logical].term
+        if not self.host.perform_habit(lambda: self.host.store.reorder_habits(term,[h.id for h in ordered if h.term==term]),'Habit order saved locally.'):
+            self.refresh_safely()
 
     def move_month(self, offset):
         index = self.anchor.year * 12 + self.anchor.month - 1 + offset
@@ -193,12 +322,10 @@ class MonthlyHabitsPanel(QWidget):
         if not 1 <= year <= 9999:
             return
         self.anchor = date(year, month + 1, 1)
-        self.reset_scroll = True
         self.refresh_safely()
 
     def current_month(self):
         self.anchor = date.today().replace(day=1)
-        self.reset_scroll = True
         self.refresh_safely()
 
     def follow_month(self, today):
@@ -206,7 +333,6 @@ class MonthlyHabitsPanel(QWidget):
         if current != self.observed_month:
             self.observed_month = current
             self.anchor = today.replace(day=1)
-            self.reset_scroll = True
 
     def refresh_safely(self):
         try:
@@ -224,11 +350,11 @@ class MonthlyHabitsPanel(QWidget):
             dialog.deleteLater()
 
     def save_numeric(self, habit, day, value):
-        self.host.perform_habit(lambda: self.host.store.set_habit_value(habit, day, value))
+        self.host.perform_habit(lambda: self.host.store.set_habit_value(habit, day, value),defer_refresh=True)
 
     def cell_clicked(self, row, column):
         habit, day = self.habits[row], self.days[column]
-        if habit.archived or day < habit.created_on or day > date.today():
+        if day < habit.created_on or day > date.today():
             return
         if habit.id == 'study':
             self.open_study(day)
@@ -238,19 +364,20 @@ class MonthlyHabitsPanel(QWidget):
             self.host.perform_habit(lambda: self.host.store.set_habit_value(habit, day, float(not met)))
 
     def refresh(self):
-        habits = self.host.store.list_habits(self.show_archived.isChecked())
+        habits = self.host.store.list_habits()
         active = self.host.store.list_habits()
         end = self.anchor.replace(day=calendar.monthrange(self.anchor.year, self.anchor.month)[1])
         records = self.host.store.month_records(self.anchor, end)
         previous = self.selected()
-        horizontal = 0 if self.reset_scroll else self.grid.horizontalScrollBar().value()
-        vertical = self.grid.verticalScrollBar().value()
         self.habits, self.records = habits, records
         self.days = [self.anchor + timedelta(days=i) for i in range(end.day)]
         self.month_title.setText(self.anchor.strftime('%B %Y'))
         self.count.setText(f'{len(active)} of {MAX_HABITS} habits')
         self.add_button.setEnabled(len(active) < MAX_HABITS)
         self.limit_message.setText('All 20 slots are in use. Delete a habit to free a slot.' if len(active) >= MAX_HABITS else 'Study Time stays linked to Dashboard. Select a row to edit or delete other habits.')
+        recovered = self.host.store.connection.execute('SELECT count(*) FROM legacy_habit_metadata WHERE was_archived=1').fetchone()[0]
+        if recovered:
+            self.limit_message.setText(self.limit_message.text()+f' Recovered {recovered} formerly archived habits with their history.')
         self.grid.blockSignals(True)
         self.grid.setRowCount(len(habits))
         self.grid.setColumnCount(len(self.days))
@@ -258,8 +385,8 @@ class MonthlyHabitsPanel(QWidget):
         headers = []
         counts = {'met': 0, 'missed': 0, 'pending': 0}
         for row, habit in enumerate(habits):
-            goal = '8 credited hours' if habit.id == 'study' else 'Done / not done' if habit.kind == 'check' else f'Goal: {habit.goal:g} {habit.unit}'
-            headers.append(f'{habit.name}' + (' [archived]' if habit.archived else '') + f'\n{goal}')
+            goal = '8.00 credited hours' if habit.id == 'study' else habit.unit or 'Done / not done' if habit.kind == 'check' else f'Goal: {measurement(habit.goal)} {habit.unit}'
+            headers.append(f'{habit.name}\n{goal}\n{habit.term}-term • drag within group')
             for column, day in enumerate(self.days):
                 item = QTableWidgetItem()
                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -281,20 +408,23 @@ class MonthlyHabitsPanel(QWidget):
                 else:
                     met = value >= recorded_goal
                     status = 'met' if met else 'missed' if day < date.today() else 'pending'
-                    if not habit.archived:
-                        counts[status] += 1
+                    counts[status] += 1
                     symbol = '✓' if met else '×' if status == 'missed' else '○'
-                    shown = f'{value / 60:g} h' if habit.id == 'study' else f'{value:g}'
+                    shown = measurement(value/60 if habit.id=='study' else value)
                     item.setText(f'{shown}\n{symbol}' if recorded_kind in ('study', 'quantity') else symbol)
                     item.setBackground(QColor('#173f29' if met else '#392326' if status == 'missed' else '#202d25'))
                     item.setForeground(QColor('#a8ffc6' if met else '#ffb9bd' if status == 'missed' else '#edf1ec'))
-                    item.setToolTip(f'{habit.name} • {day:%b %d, %Y}\nSaved value: {value:g} {unit}\nRecorded goal: {recorded_goal:g} {unit}\nType: {recorded_kind}' + ('\nClick to edit linked study logs.' if habit.id == 'study' else ''))
+                    item.setToolTip(f'{habit.name} • {day:%b %d, %Y}\nSaved value: {measurement(value)} {unit}\nRecorded goal: {measurement(recorded_goal)} {unit}\nType: {recorded_kind}' + ('\nClick to edit linked study logs.' if habit.id == 'study' else ''))
                     item.setData(Qt.ItemDataRole.AccessibleTextRole, item.toolTip())
-                    if habit.kind == 'quantity' and not habit.archived:
+                    if habit.kind == 'quantity':
                         flags |= Qt.ItemFlag.ItemIsEditable
                     item.setFlags(flags)
                 self.grid.setItem(row, column, item)
-        self.grid.setVerticalHeaderLabels(headers)
+        self.grid.verticalHeader().blockSignals(True)
+        for visual in range(len(habits)):
+            self.grid.verticalHeader().moveSection(self.grid.verticalHeader().visualIndex(visual),visual)
+        self.grid.verticalHeader().blockSignals(False)
+        self.grid.setVerticalHeaderLabels([h.name for h in habits])
         for row, habit in enumerate(habits):
             self.grid.verticalHeaderItem(row).setToolTip(headers[row])
         if previous:
@@ -302,10 +432,10 @@ class MonthlyHabitsPanel(QWidget):
             if row >= 0:
                 self.grid.setCurrentCell(row, max(0, min(self.grid.currentColumn(), len(self.days)-1)))
         self.grid.blockSignals(False)
-        self.grid.horizontalScrollBar().setValue(horizontal)
-        self.grid.verticalScrollBar().setValue(vertical)
+        self.fit_grid()
+        QTimer.singleShot(0,self.fit_grid)
         self.reset_scroll = False
-        self.summary.setText(f"Completed: {counts['met']}   Missed scheduled days: {counts['missed']}   Pending today: {counts['pending']}")
+        self.summary.setText(f"Completed: {measurement(counts['met'])}   Missed scheduled days: {measurement(counts['missed'])}   Pending today: {measurement(counts['pending'])}")
         self.missed_count = counts['missed']
         self.update_actions()
         for dialog in self.study_dialogs:

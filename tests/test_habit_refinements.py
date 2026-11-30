@@ -1,21 +1,18 @@
 """Persistent custom habits, correction controls, and additive upgrades."""
 from datetime import date, timedelta
 from pathlib import Path
-import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
-from life_dashboard.calendar_store import MIGRATIONS, SCHEMA_VERSION
 from life_dashboard.habit_store import HabitStore
 
 
 class RefinementStoreTests(unittest.TestCase):
     def setUp(self):
         self.temp = TemporaryDirectory()
-        self.path = Path(self.temp.name) / 'calendar.sqlite3'
+        self.path = Path(self.temp.name) / 'habits.sqlite3'
         self.day = date.today()
         self.store = HabitStore(self.path)
 
@@ -49,29 +46,19 @@ class RefinementStoreTests(unittest.TestCase):
             other.close()
         self.assertEqual(self.store.get_day(self.day).focused, 0)
 
-    def test_twenty_slots_duplicate_names_archive_and_restore(self):
-        self.assertEqual(len(self.store.list_habits()), 2)
+    def test_twenty_slots_duplicate_names_and_delete_frees_slot(self):
+        self.assertEqual(len(self.store.list_habits()),2)
         with self.assertRaises(ValueError):
             self.store.add_habit(' study time ')
         for i in range(18):
             self.store.add_habit(f'Habit {i}')
-        with self.assertRaisesRegex(ValueError, '20 habit slots'):
+        with self.assertRaisesRegex(ValueError,'20 habit slots'):
             self.store.add_habit('Too many')
         habit = self.store.list_habits()[2]
-        self.store.set_habit_value(habit, self.day, 1)
-        self.store.archive_habit(habit)
-        self.assertEqual(len(self.store.list_habits()), 19)
-        archived = next(h for h in self.store.list_habits(True) if h.id == habit.id)
-        self.assertEqual(self.store.habit_value(archived, self.day), 1)
+        self.store.set_habit_value(habit,self.day,1)
+        self.store.delete_habit(habit)
         self.store.add_habit('Replacement')
-        with self.assertRaisesRegex(ValueError, '20 habit slots'):
-            self.store.archive_habit(archived, False)
-        replacement = next(h for h in self.store.list_habits() if h.name == 'Replacement')
-        self.store.archive_habit(replacement)
-        self.store.archive_habit(archived, False)
-        self.assertEqual(len(self.store.list_habits()), 20)
-        with self.assertRaises(ValueError):
-            self.store.archive_habit(self.store.list_habits()[0])
+        self.assertEqual(len(self.store.list_habits()),20)
 
     def test_definitions_values_and_custom_only_dates_survive_restart_and_edit(self):
         binary = self.store.add_habit('Walk')
@@ -103,33 +90,6 @@ s.close()
 """
         result = subprocess.run([sys.executable, '-c', reader, str(self.path), self.day.isoformat()], text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_v4_upgrade_is_additive_and_failure_rolls_back(self):
-        self.store.close()
-        self.path.unlink()
-        with sqlite3.connect(self.path) as connection:
-            for version in (1, 2, 3, 4):
-                for statement in MIGRATIONS[version]:
-                    connection.execute(statement)
-            connection.execute("INSERT INTO calendar_events(id,title,category,start_date,end_date,urgency) VALUES('keep','Kept calendar','Homework','2026-11-29','2026-11-29','in_class')")
-            connection.execute("INSERT INTO habit_daily_logs(log_date,focused_minutes,break_minutes,scripture_done) VALUES('2026-11-28',100,10,1)")
-            connection.execute('PRAGMA user_version=4')
-            before_calendar = connection.execute('SELECT * FROM calendar_events').fetchall()
-            before_habits = connection.execute('SELECT * FROM habit_daily_logs').fetchall()
-        broken = dict(MIGRATIONS)
-        broken[5] = (MIGRATIONS[5][0], 'INVALID SQL')
-        with patch('life_dashboard.calendar_store.MIGRATIONS', broken):
-            with self.assertRaises(sqlite3.Error):
-                HabitStore(self.path)
-        with sqlite3.connect(self.path) as connection:
-            self.assertEqual(connection.execute('PRAGMA user_version').fetchone()[0], 4)
-            self.assertEqual(connection.execute('SELECT * FROM habit_daily_logs').fetchall(), before_habits)
-        self.store = HabitStore(self.path)
-        self.assertEqual([tuple(r) for r in self.store.connection.execute('SELECT * FROM calendar_events')], before_calendar)
-        self.assertEqual([tuple(r) for r in self.store.connection.execute('SELECT * FROM habit_daily_logs')], before_habits)
-        self.assertEqual(self.store.habit_value(self.store.list_habits()[0], date(2026,11,28)), 110)
-        self.assertEqual(self.store.habit_value(self.store.list_habits()[1], date(2026,11,28)), 1)
-        self.assertTrue(list(self.path.parent.glob(f'calendar.before-v4-to-v{SCHEMA_VERSION}-*.sqlite3')))
 
 
 

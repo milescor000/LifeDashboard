@@ -121,7 +121,7 @@ class CalendarStoreTests(unittest.TestCase):
         connection = sqlite3.connect(self.path, isolation_level=None)
         with patch('life_dashboard.calendar_store.sqlite3.connect', side_effect=[connection, OSError('Backup unavailable')]):
             with self.assertRaises(OSError):
-                CalendarStore(self.path)
+                CalendarStore(self.path,_staged=True)
         with sqlite3.connect(self.path) as check:
             self.assertEqual(check.execute('PRAGMA user_version').fetchone()[0], 1)
             self.assertEqual(check.execute('SELECT count(*) FROM calendar_events').fetchone()[0], 1)

@@ -116,6 +116,64 @@ def add_event_rows(host, layout, occurrences):
             layout.addWidget(EventRow(host, occurrence))
 
 
+
+class CompactEventList(QWidget):
+    """Use measured wrapped row heights, reserving expansion only for overflow."""
+    def __init__(self,host,day,occurrences,parent=None):
+        super().__init__(parent)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Ignored)
+        self.rows = []
+        for occurrence in occurrences:
+            row = EventRow(host,occurrence)
+            row.setParent(self)
+            row.findChild(EventLabel).setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
+            self.rows.append(row)
+        self.more = QPushButton(self)
+        self.more.setToolTip('Open this day in Calendar to see every event')
+        self.more.clicked.connect(lambda: host.open_event_day(day))
+        self.visible_count = 0
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        self.fit_events()
+
+    def showEvent(self,event):
+        super().showEvent(event)
+        self.fit_events()
+
+    def row_height(self,row):
+        check = row.findChild(QCheckBox)
+        title = row.findChild(EventLabel)
+        width = max(1,self.width()-check.sizeHint().width()-row.layout().spacing())
+        return max(check.sizeHint().height(),title.heightForWidth(width),title.minimumSizeHint().height())
+
+    def fit_events(self):
+        gap = 6
+        heights = [self.row_height(row) for row in self.rows]
+        total = sum(heights)+max(0,len(heights)-1)*gap
+        overflow = total>self.height()
+        more_height = self.more.sizeHint().height()
+        available = self.height()-more_height-gap if overflow else self.height()
+        used = 0
+        count = 0
+        for height in heights:
+            required = height+(gap if count else 0)
+            if used+required>available:
+                break
+            used += required
+            count += 1
+        self.visible_count = count
+        y = 0
+        for index,(row,height) in enumerate(zip(self.rows,heights)):
+            row.setVisible(index<count)
+            if index<count:
+                row.setGeometry(0,y,self.width(),height)
+                y += height+gap
+        self.more.setVisible(count<len(self.rows))
+        if count<len(self.rows):
+            self.more.setText(f'+{len(self.rows)-count} more…')
+            self.more.setGeometry(0,min(y,max(0,self.height()-more_height)),self.width(),more_height)
+
 class DayCell(QFrame):
     def __init__(self, host, day, occurrences, month=False, outside=False, compact=False):
         super().__init__()
@@ -148,24 +206,17 @@ class DayCell(QFrame):
             markers.setColumnStretch(3, 1)
             events.addLayout(markers)
         elif compact:
-            for occurrence in occurrences[:3]:
-                event_row = EventRow(host, occurrence)
-                event_label = event_row.findChild(EventLabel)
-                event_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-                event_label.setFixedHeight(42)
-                events.addWidget(event_row)
-            if len(occurrences) > 3:
-                more = QPushButton(f'+{len(occurrences) - 3} more…')
-                more.setToolTip('Open this day in Calendar to see every event')
-                more.clicked.connect(lambda: host.open_event_day(day))
-                events.addWidget(more)
+            self.event_list = CompactEventList(host,day,occurrences,content)
+            events.addWidget(self.event_list,1)
+            self.event_list.setVisible(bool(occurrences))
         else:
             add_event_rows(host, events, occurrences)
         if not occurrences and not month:
             empty = QLabel("No events")
             empty.setObjectName("muted")
             events.addWidget(empty)
-        events.addStretch()
+        if not compact or not occurrences:
+            events.addStretch()
         content.installEventFilter(self)
         if compact:
             layout.addWidget(content, 1)

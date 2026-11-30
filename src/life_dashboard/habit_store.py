@@ -1,10 +1,12 @@
-"""Daily habit records in the existing calendar database, with atomic increments."""
+"""Habit definitions, order, and raw daily logs in the Habits-owned database."""
 from dataclasses import dataclass, field
 from datetime import date, datetime
 import math
 from uuid import uuid4
 
-from .calendar_store import CalendarStore, ConflictError
+from .calendar_store import ConflictError, StoreError, database_path
+from .sqlite_store import SQLiteStore
+from .habit_schema import SCHEMA, HABIT_SCHEMA_VERSION
 from .state import DailyLog
 
 
@@ -21,16 +23,48 @@ class HabitDefinition:
     kind: str
     goal: float
     unit: str
-    archived: bool
     created_on: date
     revision: int
+    term: str
+    position: int
 
 
 MAX_HABITS = 20
-BUILTIN_HABITS = ('study', 'scripture')
 
 
-class HabitStore(CalendarStore):
+def habit_database_path():
+    return database_path().with_name('habits.sqlite3')
+
+
+class HabitStore(SQLiteStore):
+    def __init__(self, path=None, *, _staged=False):
+        if path is None and not _staged:
+            from .storage_migration import prepare_databases
+            prepare_databases(database_path())
+        super().__init__(path or habit_database_path())
+
+    def _migrate(self):
+        version = self.connection.execute('PRAGMA user_version').fetchone()[0]
+        tables = {r[0] for r in self.connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if version > HABIT_SCHEMA_VERSION or (version == 0 and tables):
+            raise StoreError('Unsupported Habits database. The file has not been reset.')
+        if version == 1:
+            required = {'habit_definitions': {'id','name','kind','goal','unit','created_on','revision','term','position','created_at','updated_at'},
+                        'habit_daily_logs': {'log_date','focused_minutes','break_minutes','scripture_done','revision','created_at','updated_at'},
+                        'habit_logs': {'habit_id','log_date','value','revision','recorded_kind','recorded_goal','recorded_unit','created_at','updated_at'},
+                        'legacy_habit_metadata': {'habit_id','original_name','was_archived'}}
+            for table, columns in required.items():
+                if not columns <= {r[1] for r in self.connection.execute(f'PRAGMA table_info({table})')}:
+                    raise StoreError(f'Incomplete Habits schema ({table}); no data was reset.')
+            return
+        with self.transaction():
+            for statement in SCHEMA:
+                self.connection.execute(statement)
+            for position, (ident, name, kind, goal, unit) in enumerate((('study','Study Time','study',480,'minutes'),('scripture','Scripture Study','check',1,'10-minute goal'))):
+                self.connection.execute('INSERT INTO habit_definitions(id,name,kind,goal,unit,created_on,position) VALUES(?,?,?,?,?,?,?)',
+                                        (ident,name,kind,goal,unit,date.today().isoformat(),position))
+            self.connection.execute('PRAGMA user_version=1')
+
     @staticmethod
     def _day_key(day):
         if not isinstance(day, date) or isinstance(day, datetime):
@@ -103,13 +137,11 @@ class HabitStore(CalendarStore):
     @staticmethod
     def _definition(row):
         return HabitDefinition(row['id'], row['name'], row['kind'], row['goal'], row['unit'],
-                               bool(row['archived']), date.fromisoformat(row['created_on']), row['revision'])
+                               date.fromisoformat(row['created_on']), row['revision'], row['term'], row['position'])
 
-    def list_habits(self, include_archived=False):
+    def list_habits(self):
         return [self._definition(row) for row in self.connection.execute(
-            """SELECT * FROM habit_definitions WHERE archived=0 OR ?
-               ORDER BY CASE id WHEN 'study' THEN 0 WHEN 'scripture' THEN 1 ELSE 2 END,created_at,id""",
-            (int(include_archived),))]
+            "SELECT * FROM habit_definitions ORDER BY CASE term WHEN 'long' THEN 0 ELSE 1 END,position,id")]
 
     def _habit(self, ident):
         row = self.connection.execute('SELECT * FROM habit_definitions WHERE id=?', (ident,)).fetchone()
@@ -135,17 +167,23 @@ class HabitStore(CalendarStore):
         if kind == 'check' and goal != 1:
             raise ValueError('A done/not-done habit has a goal of 1.')
 
-    def add_habit(self, name, kind='check', goal=1, unit=''):
+    def add_habit(self, name, kind='check', goal=1, unit='', term='long'):
         self._validate_habit(name, kind, goal)
+        if term not in ('long', 'short'):
+            raise ValueError('Choose long-term or short-term.')
         ident = uuid4().hex
         with self.transaction():
             self._check_slots_and_name(name.strip(), needs_slot=True)
             self.connection.execute(
-                'INSERT INTO habit_definitions(id,name,kind,goal,unit,created_on) VALUES(?,?,?,?,?,?)',
-                (ident, name.strip(), kind, goal, unit.strip(), date.today().isoformat()))
+                'INSERT INTO habit_definitions(id,name,kind,goal,unit,created_on,term,position) VALUES(?,?,?,?,?,?,?,?)',
+                (ident, name.strip(), kind, goal, unit.strip(), date.today().isoformat(),term,
+                 self.connection.execute('SELECT COALESCE(max(position),-1)+1 FROM habit_definitions WHERE term=?',(term,)).fetchone()[0]))
         return self._habit(ident)
 
-    def update_habit(self, habit, name, goal, unit, kind=None):
+    def update_habit(self, habit, name, goal, unit, kind=None, term=None):
+        term = term or habit.term
+        if term not in ('long', 'short'):
+            raise ValueError('Choose long-term or short-term.')
         kind = kind or habit.kind
         if habit.id == 'study':
             if kind != 'study' or goal != 480 or unit != 'minutes':
@@ -155,12 +193,12 @@ class HabitStore(CalendarStore):
         else:
             self._validate_habit(name, kind, goal)
         with self.transaction():
-            if not habit.archived:
-                self._check_slots_and_name(name.strip(), exclude=habit.id)
+            self._check_slots_and_name(name.strip(), exclude=habit.id)
+            position = habit.position if term == habit.term else self.connection.execute('SELECT COALESCE(max(position),-1)+1 FROM habit_definitions WHERE term=?',(term,)).fetchone()[0]
             result = self.connection.execute(
-                """UPDATE habit_definitions SET name=?,kind=?,goal=?,unit=?,revision=revision+1,
+                """UPDATE habit_definitions SET name=?,kind=?,goal=?,unit=?,term=?,position=?,revision=revision+1,
                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND revision=?""",
-                (name.strip(), kind, goal, unit.strip(), habit.id, habit.revision))
+                (name.strip(), kind, goal, unit.strip(),term,position, habit.id, habit.revision))
             if result.rowcount != 1:
                 raise ConflictError('This habit changed in another app. Reload before editing it again.')
 
@@ -177,18 +215,15 @@ class HabitStore(CalendarStore):
                     """UPDATE habit_daily_logs SET scripture_done=0,revision=revision+1,
                        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE scripture_done!=0""")
 
-    def archive_habit(self, habit, archived=True):
-        if habit.id in BUILTIN_HABITS:
-            raise ValueError('The built-in habits cannot be archived.')
+    def reorder_habits(self, term, ids):
+        if term not in ('long','short'):
+            raise ValueError('Choose long-term or short-term.')
         with self.transaction():
-            if not archived:
-                self._check_slots_and_name(habit.name, exclude=habit.id, needs_slot=habit.archived)
-            result = self.connection.execute(
-                """UPDATE habit_definitions SET archived=?,revision=revision+1,
-                   updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND revision=?""",
-                (int(archived), habit.id, habit.revision))
-            if result.rowcount != 1:
-                raise ConflictError('This habit changed in another app. Reload before changing it again.')
+            current = [h.id for h in self.list_habits() if h.term == term]
+            if len(ids) != len(set(ids)) or set(ids) != set(current):
+                raise ConflictError('The habit group changed. Reload before reordering.')
+            for position, ident in enumerate(ids):
+                self.connection.execute("UPDATE habit_definitions SET position=?,revision=revision+1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",(position,ident))
 
     def habit_value(self, habit, day):
         if habit.id == 'study':
@@ -206,8 +241,6 @@ class HabitStore(CalendarStore):
             current = self._habit(habit.id)
             if current.revision != habit.revision:
                 raise ConflictError('This habit definition changed. Reload before logging with it.')
-            if current.archived:
-                raise ValueError('Restore this habit before logging it.')
             if day < current.created_on:
                 raise ValueError('Tracking starts on the habit creation date.')
             if current.kind == 'check' and value not in (0, 1):

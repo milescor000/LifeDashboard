@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QDateTime, QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDoubleSpinBox, QLabel, QMessageBox, QPushButton, QScrollArea
 from life_dashboard.calendar_store import CalendarEntry
@@ -23,9 +23,11 @@ class HabitAppTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        self.error_guard=patch('life_dashboard.habit_app.QMessageBox.critical',side_effect=AssertionError('Unexpected data error'))
+        self.error_guard.start();self.addCleanup(self.error_guard.stop)
         self.app.setStyleSheet(STYLE)
         self.temporary = TemporaryDirectory()
-        self.path = Path(self.temporary.name) / 'calendar.sqlite3'
+        self.path = Path(self.temporary.name) / 'habits.sqlite3'
         self.store = HabitStore(self.path)
         self.window = HabitWindow(self.store)
         self.window.resize(1180, 760)
@@ -48,10 +50,10 @@ class HabitAppTests(unittest.TestCase):
 
     def test_three_sections_combined_widget_and_no_dashboard_scrollbar(self):
         w = self.window
-        self.assertEqual([nav.text() for nav in w.nav], ['Dashboard', 'Calendar', 'Habits'])
+        self.assertEqual([w.dashboard_nav.text()]+[w.tab_list.item(i).text() for i in range(w.tab_list.count())], ['Dashboard', 'Calendar', 'Habits'])
         self.assertEqual(w.pages.count(), 3)
         self.assertEqual(w.calendar.view_mode.currentText(), 'Week')
-        self.assertEqual(w.store.list_entries(), [])
+        self.assertEqual(w.calendar_store.list_entries(), [])
         self.assertEqual(w.store.list_days(), [])
         self.assertEqual(self.week_labels(), [])
         self.assertEqual(w.pages.widget(0).findChildren(QScrollArea), [])
@@ -82,13 +84,14 @@ class HabitAppTests(unittest.TestCase):
         self.assertEqual((w.pages.currentIndex(),w.calendar.anchor), (1,start+timedelta(days=7)))
         w.navigate(0)
         w.previous_week.click()
-        for i in range(5):
+        for i in range(30):
             w.calendar.save_entry(CalendarEntry(f'Crowded {i}', start, start,'Homework'))
         self.app.processEvents()
         first = w.week_board.grid.itemAtPosition(1,0).widget()
-        self.assertEqual(len(first.findChildren(EventLabel)), 3)
-        more = next(b for b in first.findChildren(QPushButton) if 'more' in b.text())
-        self.assertIn('+3',more.text())
+        self.assertGreater(first.event_list.visible_count,3)
+        self.assertLess(first.event_list.visible_count,31)
+        more = first.event_list.more
+        self.assertTrue(more.isVisible())
         with patch.object(w.calendar,'open_event_day') as open_day:
             more.click()
             open_day.assert_called_once_with(start)
@@ -102,10 +105,10 @@ class HabitAppTests(unittest.TestCase):
             w.study.focus_button.click()
             w.study.break_button.click()
         self.assertEqual(w.study.progress.value(),480)
-        self.assertIn('Credited time: 8h 00m',w.study.details.text())
+        self.assertIn('Credited: 8.00 / 8.00 h',w.study.details.text())
         w.navigate(2)
         panel = w.habits
-        self.assertEqual(panel.grid.item(self.row('study'),today.day-1).text(),'8 h\n✓')
+        self.assertEqual(panel.grid.item(self.row('study'),today.day-1).text(),'8.00\n✓')
         panel.cell_clicked(self.row('scripture'),today.day-1)
         self.assertTrue(self.store.get_day(today).scripture)
         panel.cell_clicked(self.row('scripture'),today.day-1)
@@ -146,12 +149,12 @@ class HabitAppTests(unittest.TestCase):
         QTest.keyClick(spin,Qt.Key.Key_Return)
         self.app.processEvents(); self.app.processEvents()
         self.assertEqual(self.store.habit_value(habit,date.today()),8.5)
-        self.assertEqual(panel.grid.item(self.row(habit.id),date.today().day-1).text(),'8.5\n✓')
+        self.assertEqual(panel.grid.item(self.row(habit.id),date.today().day-1).text(),'8.50\n✓')
         changed = HabitEditor(panel,habit)
         self.assertTrue(changed.kind.isEnabled())
         changed.kind.setCurrentIndex(0); changed.save(); changed.deleteLater()
         self.assertEqual(self.store.habit_value(habit,date.today()),8.5)
-        self.assertEqual(panel.grid.item(self.row(habit.id),date.today().day-1).text(),'8.5\n✓')
+        self.assertEqual(panel.grid.item(self.row(habit.id),date.today().day-1).text(),'8.50\n✓')
         panel.cell_clicked(self.row(habit.id),date.today().day-1)
         self.assertEqual(self.store.habit_value(habit,date.today()),0)
 
@@ -170,9 +173,9 @@ class HabitAppTests(unittest.TestCase):
         today = date.today()
         self.assertEqual(panel.anchor,today.replace(day=1))
         self.assertEqual(panel.grid.columnCount(),calendar.monthrange(today.year,today.month)[1])
-        self.assertEqual(panel.grid.item(self.row('study'),0).text(),'' if today.day>1 else '0 h\n○')
+        self.assertEqual(panel.grid.item(self.row('study'),0).text(),'' if today.day>1 else '0.00\n○')
         self.assertEqual(panel.missed_count,0)
-        self.assertEqual(panel.grid.verticalHeader().width(),210)
+        self.assertEqual(panel.grid.verticalHeader().width(),140)
         panel.move_month(-1)
         self.assertEqual(panel.missed_count,0)
         self.assertTrue(all(panel.grid.item(r,c).text()=='' for r in range(2) for c in range(panel.grid.columnCount())))
@@ -201,8 +204,8 @@ class HabitAppTests(unittest.TestCase):
         panel.refresh()
         row = self.row(habit.id)
         self.assertEqual([panel.grid.item(row,c).text() for c in range(3)],['','',''])
-        self.assertEqual(panel.grid.item(row,3).text(),'0\n×')
-        self.assertEqual(panel.grid.item(row,4).text(),'25\n✓')
+        self.assertEqual(panel.grid.item(row,3).text(),'0.00\n×')
+        self.assertEqual(panel.grid.item(row,4).text(),'25.00\n✓')
         self.assertEqual(panel.missed_count,panel.grid.columnCount()-4)
 
     def test_confirmed_delete_removes_logs_but_cancel_preserves_them(self):
@@ -216,7 +219,7 @@ class HabitAppTests(unittest.TestCase):
         self.assertEqual(self.store.habit_value(habit,date.today()),1)
         with patch('life_dashboard.habit_management.QMessageBox.question',return_value=QMessageBox.StandardButton.Yes):
             panel.delete_selected()
-        self.assertNotIn(habit.id,[h.id for h in self.store.list_habits(True)])
+        self.assertNotIn(habit.id,[h.id for h in self.store.list_habits()])
         self.assertEqual(self.store.connection.execute('SELECT count(*) FROM habit_logs WHERE habit_id=?',(habit.id,)).fetchone()[0],0)
 
     def test_failed_save_shows_error_and_preserves_calendar_and_grid(self):
@@ -228,7 +231,7 @@ class HabitAppTests(unittest.TestCase):
             error.assert_called_once()
         self.assertEqual(self.store.list_days(),[])
         self.assertIn('○',w.habits.grid.item(self.row('scripture'),date.today().day-1).text())
-        self.assertEqual(self.store.list_entries()[0].title,'Kept calendar')
+        self.assertEqual(w.calendar_store.list_entries()[0].title,'Kept calendar')
 
     def test_midnight_refresh_uses_new_record_and_resets_week_on_sunday(self):
         w = self.window
@@ -240,6 +243,148 @@ class HabitAppTests(unittest.TestCase):
         self.assertEqual(w.week_index,0)
         self.assertEqual(w.today_log.balance,0)
         self.assertEqual(self.store.get_day(previous).balance,-10)
+
+    def test_all_31_days_and_20_rows_fit_without_scroll_at_supported_sizes(self):
+        w=self.window;panel=w.habits
+        for i in range(18):self.store.add_habit(f'Extra {i}','quantity',8,'hours',term='short' if i>8 else 'long')
+        self.store.connection.execute("UPDATE habit_definitions SET created_on='2020-01-01'")
+        panel.anchor=date(2025,1,1);w.navigate(2)
+        for width,height in ((1180,760),(1440,950)):
+            w.resize(width,height);self.app.processEvents();panel.fit_grid();self.app.processEvents()
+            self.assertEqual((panel.grid.rowCount(),panel.grid.columnCount()),(20,31))
+            self.assertEqual(panel.grid.horizontalScrollBar().maximum(),0)
+            self.assertEqual(panel.grid.verticalScrollBar().maximum(),0)
+            last=panel.grid.visualItemRect(panel.grid.item(19,30))
+            self.assertTrue(panel.grid.viewport().rect().contains(last))
+            self.assertNotIn('.00',panel.grid.horizontalHeaderItem(30).text())
+        self.assertFalse(hasattr(panel,'show_archived'))
+        self.assertFalse(hasattr(panel,'restore_button'))
+        self.assertFalse(hasattr(self.store,'archive_habit'))
+
+    def test_eight_fixed_sections_keep_dimensions_and_uncapped_percentage(self):
+        w=self.window;bar=w.study.progress;self.app.processEvents();size=bar.size()
+        for _ in range(10):w.study.focus_button.click()
+        self.app.processEvents()
+        self.assertEqual(bar.size(),size)
+        self.assertEqual(bar.segment_fills(),[1]*8)
+        self.assertEqual(w.study.percentage.text(),'104.17%')
+        self.assertIn('500.00 min',w.study.details.text())
+        self.assertIn('8.33 / 8.00 h',w.study.details.text())
+        for _ in range(10):w.study.break_button.click()
+        self.assertEqual(w.study.percentage.text(),'125.00%')
+        self.assertEqual(bar.size(),size)
+        self.assertEqual(self.store.get_day(date.today()).credited,600)
+
+    def test_numeric_editor_does_not_round_unchanged_saved_measurement_or_goal(self):
+        w=self.window;panel=w.habits
+        habit=self.store.add_habit('Precise','quantity',8.123456,'hours')
+        self.store.set_habit_value(habit,date.today(),8.123456789)
+        w.navigate(2);item=panel.grid.item(self.row(habit.id),date.today().day-1)
+        self.assertEqual(item.text(),'8.12\n✓')
+        panel.grid.setCurrentItem(item);panel.grid.editItem(item);self.app.processEvents()
+        spin=panel.grid.findChild(QDoubleSpinBox)
+        self.assertEqual(spin.decimals(),2)
+        QTest.keyClick(spin,Qt.Key.Key_Return);self.app.processEvents();self.app.processEvents()
+        self.assertEqual(self.store.habit_value(habit,date.today()),8.123456789)
+        editor=HabitEditor(panel,habit);editor.name.setText('Precise renamed');editor.save();editor.deleteLater()
+        saved=next(h for h in self.store.list_habits() if h.id==habit.id)
+        self.assertEqual(saved.goal,8.123456)
+
+    def test_previous_tracked_days_edit_and_before_creation_stays_blank(self):
+        panel=self.window.habits
+        anchor=(date.today().replace(day=1)-timedelta(days=1)).replace(day=1)
+        created=anchor+timedelta(days=9);target=created+timedelta(days=1)
+        check=self.store.add_habit('Historical check')
+        number=self.store.add_habit('Historical amount','quantity',8,'hours')
+        self.store.connection.execute('UPDATE habit_definitions SET created_on=?',(created.isoformat(),))
+        panel.anchor=anchor;self.window.navigate(2)
+        before=panel.grid.item(self.row(check.id),created.day-2)
+        self.assertEqual(before.text(),'')
+        self.assertEqual(before.flags(),Qt.ItemFlag.NoItemFlags)
+        panel.cell_clicked(self.row(check.id),target.day-1)
+        self.assertEqual(self.store.habit_value(check,target),1)
+        panel.cell_clicked(self.row(check.id),target.day-1)
+        self.assertEqual(self.store.habit_value(check,target),0)
+        item=panel.grid.item(self.row(number.id),target.day-1)
+        self.assertTrue(item.flags() & Qt.ItemFlag.ItemIsEditable)
+        panel.grid.setCurrentItem(item);panel.grid.editItem(item);self.app.processEvents()
+        spin=panel.grid.findChild(QDoubleSpinBox);spin.setValue(8.25);QTest.keyClick(spin,Qt.Key.Key_Return)
+        self.app.processEvents();self.app.processEvents()
+        self.assertEqual(self.store.habit_value(number,target),8.25)
+        def log_prior_focus():
+            dialog=panel.study_dialogs[-1];dialog.study.focus_button.click();dialog.accept()
+        QTimer.singleShot(0,log_prior_focus)
+        panel.cell_clicked(self.row('study'),target.day-1)
+        self.assertEqual(self.store.get_day(target).focused,50)
+        self.assertEqual(self.store.get_day(date.today()).focused,0)
+        self.assertEqual(panel.grid.item(self.row('study'),target.day-1).text(),'0.83\n×')
+
+    def test_group_classification_drag_order_and_restart(self):
+        w=self.window;panel=w.habits
+        first=self.store.add_habit('Long A')
+        short=self.store.add_habit('Short A',term='short')
+        self.store.add_habit('Short B',term='short')
+        w.navigate(2)
+        header=panel.grid.verticalHeader()
+        start=QPoint(60,header.sectionViewportPosition(0)+header.sectionSize(0)//2)
+        end=QPoint(60,header.sectionViewportPosition(2)+header.sectionSize(2)//2)
+        original=[h.id for h in self.store.list_habits()]
+        QTest.mousePress(header.viewport(),Qt.MouseButton.LeftButton,pos=start)
+        QTest.mouseMove(header.viewport(),end,50)
+        QTest.mouseRelease(header.viewport(),Qt.MouseButton.LeftButton,pos=end)
+        self.app.processEvents()
+        order=[h.id for h in self.store.list_habits()]
+        self.assertNotEqual(order,original)
+        header.moveSection(0,4);header.finish_move()
+        self.assertEqual([h.id for h in self.store.list_habits()],order)
+        fresh=next(h for h in self.store.list_habits() if h.id==first.id)
+        editor=HabitEditor(panel,fresh);editor.term.setCurrentIndex(editor.term.findData('short'));editor.save();editor.deleteLater()
+        self.assertEqual([h.term for h in self.store.list_habits()],['long','long','short','short','short'])
+        expected=[h.id for h in self.store.list_habits()]
+        w.close();w.deleteLater();self.app.processEvents()
+        self.window=HabitWindow(self.store);self.window.show();self.app.processEvents()
+        self.assertEqual([h.id for h in self.window.habits.habits],expected)
+
+    def test_sidebar_order_persists_while_dashboard_stays_fixed(self):
+        w=self.window
+        item=w.tab_list.takeItem(1);w.tab_list.insertItem(0,item)
+        self.assertTrue(w.tab_list.persist())
+        self.assertEqual(w.preferences.tab_order(),['Dashboard','Habits','Calendar'])
+        w.navigate_by_name('Calendar');self.assertEqual(w.pages.currentIndex(),1)
+        w.close();w.deleteLater();self.app.processEvents()
+        self.window=HabitWindow(self.store);self.window.show();self.app.processEvents()
+        self.assertEqual(self.window.dashboard_nav.text(),'Dashboard')
+        self.assertEqual([self.window.tab_list.item(i).text() for i in range(2)],['Habits','Calendar'])
+        with self.assertRaises(ValueError):self.window.preferences.save_tab_order(['Habits','Dashboard','Calendar'])
+
+    def test_dashboard_clock_refresh_uses_live_twelve_hour_time(self):
+        first=QDateTime.fromString('2030-01-01T13:05:06',Qt.DateFormat.ISODate)
+        with patch('life_dashboard.habit_app.QDateTime') as clock:
+            clock.currentDateTime.return_value=first;self.window.update_clock()
+            self.assertIn('1:05:06 PM',self.window.clock.text())
+            clock.currentDateTime.return_value=first.addSecs(1);self.window.update_clock()
+            self.assertIn('1:05:07 PM',self.window.clock.text())
+        self.assertTrue(self.window.calendar.timer.isActive())
+
+    def test_dashboard_uses_full_height_before_offering_expansion(self):
+        w=self.window;start=period(date.today(),'Week')[0]
+        for i in range(8):w.calendar.save_entry(CalendarEntry(f'Entry {i}',start,start,'Homework'))
+        w.resize(1440,950);self.app.processEvents()
+        events=w.week_board.grid.itemAtPosition(1,0).widget().event_list
+        self.assertEqual(events.visible_count,8)
+        self.assertFalse(events.more.isVisible())
+        for i in range(30):w.calendar.save_entry(CalendarEntry(f'More {i}',start,start,'Homework'))
+        self.app.processEvents();events=w.week_board.grid.itemAtPosition(1,0).widget().event_list
+        large_count=events.visible_count
+        self.assertGreater(large_count,3)
+        self.assertTrue(events.more.isVisible())
+        self.assertLess(events.height()-events.more.sizeHint().height()-sum(events.row_height(r)+6 for r in events.rows[:large_count]),events.row_height(events.rows[large_count])+6)
+        for row in events.rows[:large_count]:
+            self.assertLessEqual(row.geometry().bottom(),events.height())
+            self.assertGreaterEqual(row.height(),events.row_height(row))
+        w.resize(1180,760);self.app.processEvents()
+        self.assertLessEqual(events.visible_count,large_count)
+
 
 
 if __name__ == '__main__':
