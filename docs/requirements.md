@@ -1,37 +1,44 @@
 # LifeDashboard Requirements
 
 Working specification for a standalone Python desktop dashboard using PySide6
-and Qt Widgets. The active Calendar-only prototype persists calendar entries
-in local SQLite. The earlier multi-tab prototype remains in-memory; persistence
-for its other features is deferred. The feature requirements below retain that
-full-dashboard specification; Calendar-only interaction/date refinements and
-launch instructions are described in [README.md](../README.md).
+and Qt Widgets. The active prototype persists Calendar and Habits in separate
+local SQLite files and includes only Dashboard, Calendar, and Habits. To-dos,
+Statistics, Quotes, and Projects below describe future scope; do not add them
+as part of this refinement. Legacy in-memory UI files remain separate.
 
 ## Interface and navigation
 
-- Keep Dashboard, Calendar, Habits, To-dos, Statistics, Quotes, and Projects in the sidebar.
+- Keep Dashboard, Calendar, and Habits in the active sidebar. Dashboard remains
+  fixed first; drag Calendar/Habits to reorder them. Save their order locally.
+  Additional planned tabs are deferred until separately implemented.
 - Use a black background, white text, green accents, and a readable monospaced,
   retro-computer style. Prefer clear labels, generous spacing, and few borders
   over dense terminal decorations.
 - Show the live local date and a 12-hour clock with AM/PM.
-- Calendar starts empty on first use and reopens saved entries on later runs
-  of the Calendar-only launcher. Do not clear it on application updates or
-  branch changes. The earlier multi-tab prototype still resets its own
-  in-memory state on exit: empty calendar/to-dos/quotes/projects and only
-  Study Time and Scripture Study added initially.
+- Calendar starts empty on first use and reopens saved entries thereafter.
+  Preserve data across source replacements and updates.
+- Display measurements, numeric habit values/goals, linked homework totals,
+  and progress percentages to exactly two decimal places. Dates, day numbers,
+  clock times, slot counts, and ordering numbers keep normal formats. Formatting
+  is presentation only: retain raw stored precision, integer focus/break minutes,
+  and original values when opening an editor without changing the amount.
 
 ## Dashboard
 
-- Show a quote of the day at the top, with an actionable empty state linking to
-  Quotes when there are none.
-- Place today's Study Time logger below the quote: credited goal time (focus
+- Show the live local date and 12-hour time with AM/PM at the top. Quotes await
+  their future integration; this prototype has no Quotes section.
+- Place one combined Study Time and break-balance widget below the header: credited goal time (focus
   plus logged breaks), progress toward eight hours, and focus/break buttons.
   Distinguish focused minutes, logged break minutes, total break credit earned,
   credited minutes toward the goal, and remaining break balance.
 - Make the week calendar the main focus after the study logger. Reuse the
   Calendar tab's Sunday–Saturday layout, event colors, completion controls,
   editing, and drag/drop interactions.
-- Offer only Current week and Next week on the Dashboard. These refer to the
+- Display one full week with all seven day columns and no vertical scrollbar.
+  Use measured wrapped event heights to fill each day, without a fixed preview
+  count or clipped entries. Offer expansion only when more events actually
+  exceed the available height. Recalculate when the window is resized.
+- Offer only Current week and Next week, switched with arrows; default current. These refer to the
   calendar weeks containing today and today plus seven days.
 - Show scheduled tasks in brown. Do not show an undated to-do list or other
   habit logging here.
@@ -57,7 +64,7 @@ launch instructions are described in [README.md](../README.md).
   accessible alternative for moves across weeks or months.
 - Moving a recurring occurrence leaves the series schedule unchanged. Moving
   a multi-day event shifts its entire range by the same number of days,
-  preserving duration. A dragged endpoint of a test shifts both endpoints.
+  preserving duration. Red entries move independently.
 - No separate desktop event notifications.
 
 ### School colors and dates
@@ -65,12 +72,12 @@ launch instructions are described in [README.md](../README.md).
 | Color | Type | Dates shown |
 |---|---|---|
 | Blue | Homework | Due date |
-| Red | Tests | Opening and closing dates only; one entry if identical |
-| Red | Projects | Due date |
+| Red | Exams & projects | Each entry has one selected opening, closing, or due date |
 | Orange | Planned work | Planned work day, not necessarily the due date |
 | Yellow | Organizational tasks | Selected date |
 
-Tests keep an open and close date but do not fill the intervening dates.
+Create separate single-date entries for an exam opening and closing. The red
+type has no range; entries do not appear on intervening dates.
 Homework titles support free text such as `HT - HW 293031`.
 
 ### Life colors and recurrence
@@ -110,17 +117,41 @@ Homework titles support free text such as `HT - HW 293031`.
 
 ## Habits
 
-- Show only habits that have been added; start with Study Time and Scripture
-  Study. Show a count such as `2 of 20 habits` and an Add Habit control.
-- Enforce a maximum of 20 total habits, including both defaults. Reject empty
-  or duplicate names and disable Add Habit at the limit.
-- Study Time logging stays on Dashboard. Its Habits entry shows today's total
-  (credited focus plus logged breaks) and links back to the Dashboard logger.
-- Other habits are logged on Habits. Support daily done/not-done habits and
-  daily quantity totals with a positive goal and an optional unit.
-- New habit names, goals, and daily logs are in-memory only. Added habits are
-  scheduled daily from their addition date; management of arbitrary schedules
-  and habit removal are deferred.
+- Start with Study Time and Scripture Study, showing a count and Add Habit.
+  Enforce 20 total definitions, including defaults; disable adding at the limit.
+  Reject blank/duplicate names. Retain every restored legacy habit even if a
+  pre-existing archived collection raises the recovered total above 20; block
+  new additions until below 20 rather than dropping records.
+- Display a monthly grid with one row per habit and one column per date. Fit
+  all dates (including 31-day months) and up to 20 rows without horizontal or
+  vertical scrolling at the prototype's supported window sizes (minimum
+  1180 × 760). Use compact text, cells, and spacing; keep names/date headers
+  readable, with tooltips for full names, units, goals, and precise context.
+- Default to the current month. Provide previous/current/next month navigation
+  for saved history; automatically show the new current month on local rollover.
+- Classify definitions as long-term (white) or short-term (blue). Show distinct
+  blocks, long-term first. Drag habit-name headers to reorder within each block;
+  save the classification and order across restarts. Edit classification to
+  transfer a habit between blocks rather than dragging across the boundary.
+- Add/Edit Habit has a type dropdown: done/not-done or numeric. Numeric habits
+  have a positive goal and an optional unit. Clicking a check-in toggles done or
+  undone; double-clicking a numeric cell edits its absolute daily amount, shown
+  to two decimals with its completion status. No textual type label in cells.
+- Study Time stays numeric with a fixed 8.00-hour credited-time goal. Its daily
+  cell derives directly from saved focus plus logged breaks; clicking opens a
+  linked manual focus/break editor for that date. Do not store an independent
+  credited total. Other habits are logged on Habits only.
+- Tracking starts at creation. Earlier cells are blank, non-editable, and not
+  counted as missed. Past days on/after creation remain editable. Future days
+  are read-only and not missed. Completed, missed past goals, and pending today
+  have separate colors/symbols. Preserve recorded type/goal/unit on old logs
+  when definitions change; explicitly editing a day uses its current definition.
+- Editing a habit preserves its ID, creation date, and history. Confirm deletion
+  before removing the definition and all its logs. Study Time remains required
+  for Dashboard accounting. No archive/restore controls or behavior remain.
+- Migrate every formerly archived habit back to the visible list with history.
+  Resolve name collisions by suffixing the recovered name and retaining its
+  original name/flag in recovery metadata; show a recovery notice on Habits.
 
 ### Study Time and breaks
 
@@ -133,8 +164,13 @@ Homework titles support free text such as `HT - HW 293031`.
   of break credit. No built-in session timer; timing happens on the watch.
 - Manual +10 minute break button: record 10 break minutes; repeat for longer
   breaks. Breaks may be logged before earning credit, so balance may be negative.
-- Reset daily break credit/balance and today's counters at local midnight.
-  Keep prior daily logs only while this app session remains open.
+- Start each local date with its own zero balance/counters; do not carry
+  credit or deficits forward. Preserve prior logs locally across restarts.
+- Offer undo of one recorded focus or break period, guarded against negative
+  logged totals. Removing focus also removes its earned break credit.
+- Draw exactly eight fixed one-hour progress sections. Cap visual fill at
+  8.00 credited hours; never grow or add sections. Continue showing actual focus
+  and credited totals and the uncapped actual percentage (e.g. 125.00%).
 - Monthly credited-hour averages use all calendar days, including unlogged
   days as zero. Statistics also show separate focus and logged-break totals.
 
@@ -192,82 +228,90 @@ Daily 10-minute goal, tracked as done/not done on Habits.
 
 ## SQLite calendar storage
 
-The Calendar-only launcher (`python -m life_dashboard.calendar_app`) saves
-calendar entries locally. The canonical schema, migrations, and storage code
-are in [calendar_store.py](../src/life_dashboard/calendar_store.py). The current
-schema version is **2**, tracked with SQLite `PRAGMA user_version`.
+Both launchers use Calendar-owned local storage. The active dashboard also
+opens Habits and global settings. Calendar definitions/migrations are in
+[calendar_store.py](../src/life_dashboard/calendar_store.py); Habits schema is in
+[habit_schema.py](../src/life_dashboard/habit_schema.py); verified legacy split
+logic is in [storage_migration.py](../src/life_dashboard/storage_migration.py).
+Current independent versions are Calendar **7**, Habits **1**, settings **1**.
 
 ### Location and lifetime
 
-- Use a fixed `LifeDashboard/calendar.sqlite3` file under the operating
-  system's per-user application data directory, outside the repository.
-- Keep this path independent of the checkout, Git branch, working directory,
-  virtual environment, application title, and version. Replacing source files
-  or reopening an updated app must preserve and reuse saved entries.
-- Create an empty database on first use only. Reopen an existing compatible
-  database; never substitute a fresh one when loading or migration fails.
-- Show the exact path through the Calendar's Database location control and
-  the `--print-db-path` command (which does not create/open the file).
+Use the same fixed per-user `LifeDashboard` directory outside the repository,
+independent of checkout, branch, working directory, virtual environment, title,
+and application version:
 
-| OS | Database path |
+| OS | Directory |
 |---|---|
-| Windows | `%LOCALAPPDATA%\LifeDashboard\calendar.sqlite3`; fallback: `~/AppData/Local/LifeDashboard/calendar.sqlite3` |
-| macOS | `~/Library/Application Support/LifeDashboard/calendar.sqlite3` |
-| Linux | `$XDG_DATA_HOME/LifeDashboard/calendar.sqlite3` when absolute; otherwise `~/.local/share/LifeDashboard/calendar.sqlite3` |
+| Windows | `%LOCALAPPDATA%\LifeDashboard` (fallback `~/AppData/Local/LifeDashboard`) |
+| macOS | `~/Library/Application Support/LifeDashboard` |
+| Linux | `$XDG_DATA_HOME/LifeDashboard` when absolute; otherwise `~/.local/share/LifeDashboard` |
+
+- Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`. Future tabs
+  that own data get their own named SQLite file and independent schema versions.
+- Global tab ordering uses `settings.sqlite3`. Dashboard only reads Calendar
+  and Habits, so it has no database. Do not duplicate their editable records.
+- Show paths through Data locations and `python -m life_dashboard --print-db-path`.
+  The command prints locations without opening/creating any databases.
+- Create empty calendar data on first use only. Never reset existing data on a
+  load/migration error. Close older instances before updating storage formats.
 
 ### Tables and schema versions
 
-| Added in version | Table | Columns and purpose |
-|---|---|---|
-| 1 | `calendar_events` | `id TEXT PRIMARY KEY` (stable entry/series ID); `title TEXT` (required, nonblank); `category TEXT` (stable category key); `start_date TEXT`, `end_date TEXT` (ISO `YYYY-MM-DD`); `time TEXT` (local `HH:MM`, or empty string when unset); `revision INTEGER` (starts at 1); `created_at TEXT`, `updated_at TEXT` (UTC timestamps) |
-| 2 | `calendar_exclusions` | `event_id TEXT`, `original_date TEXT`; composite primary key `(event_id, original_date)`; records a recurring occurrence removed through completion/deletion |
-| 2 | `calendar_overrides` | `event_id TEXT`, `original_date TEXT`, `date TEXT`, nullable `time TEXT`; composite primary key `(event_id, original_date)`; stores a moved occurrence and/or its time override |
+Each file has independent `PRAGMA user_version`:
 
-- Both child tables reference `calendar_events(id)` with `ON DELETE CASCADE`;
-  enable foreign-key enforcement on each connection. Version 2 also creates
-  the `calendar_override_dates` index on `calendar_overrides(date)`.
-- Keep the original scheduled date as an occurrence's identity even when it
-  moves to another date. Override time `NULL` inherits the series time; an
-  empty string explicitly clears the time; `HH:MM` supplies another time.
-- Recurrence is derived from category and start date (weekly, biweekly, or
-  monthly); do not materialize an unlimited list of future occurrences.
-- Preserve category keys and entry IDs across app updates. Validate category,
-  time format, and date/range rules in the application before saving; these
-  rules are not all SQL constraints. The SQL also requires event fields other
-  than the primary key to be non-null and checks that titles are nonblank.
-- Commit each entry and its recurring exceptions in one transaction. Changes
-  must affect only that entry, preserving unrelated rows. Increment its
-  revision on updates, retain its creation timestamp, and update its modified
-  timestamp. Reject stale updates/deletions rather than overwriting a newer
-  edit from another window; provide Reload so the user can resolve the conflict.
+| File/version | Tables and purpose |
+|---|---|
+| Calendar v7 | `calendar_events`: stable ID, title/category, inclusive start/end ISO dates, optional local time, urgency, revision, UTC timestamps. `calendar_exclusions`: event ID + original date. `calendar_overrides`: event ID + original date + moved date + nullable time. `calendar_legacy_entries`: retained v3 conversion recovery snapshots. Moved-date index retained. |
+| Habits v1 | `habit_definitions`: stable ID, name, kind, goal, unit, tracking start date, revision/timestamps, `term` (long/short), `position` within group. `habit_daily_logs`: date, raw integer focused/break minutes, legacy Scripture boolean, revision/timestamps. `habit_logs`: habit/date primary key, full numeric value, recorded kind/goal/unit, revision/timestamps. `legacy_habit_metadata`: original recovered name and old archive flag, retained for recovery only; no active archive state. |
+| Settings v1 | `preferences`: key + JSON value; current key `tab_order`, validated to keep Dashboard first and each current tab exactly once. |
+
+- Enforce foreign keys on connections. Calendar child rows cascade on parent
+  deletion; habit logs are deleted with their definition only after confirmation.
+- Recurring identity remains event ID plus original scheduled date. Time override
+  NULL inherits the series, empty clears time, and `HH:MM` supplies one. Derive
+  recurring occurrences instead of materializing unlimited future entries.
+- Save each owner's edits atomically and preserve unrelated records. Use
+  revisions to reject stale entry/definition edits. Study increments/corrections
+  use guarded atomic integer SQL updates. Numeric cells replace daily absolute
+  values; display rounding never feeds into later sums.
 
 ### Migrations and failure handling
 
-- Apply ordered, versioned, non-destructive migrations in a transaction. A
-  fresh database applies versions 1 and 2 together without adding sample data.
-- Before upgrading any existing versioned database, make a consistent SQLite
-  backup beside it using SQLite's backup API. Name it
-  `calendar.before-v<old>-to-v<new>-<timestamp>-<suffix>.sqlite3`.
-- Abort an upgrade if its backup fails. Roll back a failed migration; do not
-  drop, clear, or replace existing user data as an error-recovery shortcut.
-- Refuse newer unsupported versions, unrecognized unversioned databases, and
-  incomplete/unrecognized schemas with an error, leaving them unchanged.
-- Report save/load failures visibly. A failed save must not be presented as a
-  successful edit. Preserve the user's editor input so they can retry.
+- Legacy combined Calendar versions 4–6 contain habit tables. Before changing
+  ownership, take a SQLite-consistent `calendar.before-split-<stamp>-<id>.sqlite3`
+  backup and verify it against the original's schema/version/rows.
+- Upgrade only a temporary copy of older combined schemas. Build separate staged
+  Calendar v7 and Habits v1 files; compare every migrated row/column, checking
+  integrity and foreign keys before installation. Preserve calendar IDs, all
+  exceptions, raw habit values and precision, historical metadata, tracking
+  dates, revisions, and timestamps. Restore archives as described above.
+- Keep the original in place until staging verifies. Retain its complete backup
+  after success. Write a durable `storage-split.json` prepared manifest with
+  verified fingerprints before atomically installing the two destinations.
+  Finish or refuse a pending installation before opening either tab normally.
+- Recover interrupted installation without reimporting over later edits. Refuse
+  changed originals, changed/missing staged files, or an unrelated existing
+  destination. Lock migration preparation between app instances. Do not overwrite
+  ambiguous files or silently substitute an empty database.
+- Existing combined versions 1–3 only contain calendar data; their ordered
+  calendar upgrade retains automatic backups and applies an empty Habits setup
+  only when that tab is opened. Legacy v3 red-type normalization remains intact.
+- Future upgrades must remain ordered, versioned, transactional and backed up
+  before potentially risky changes. Backup failure aborts migration; failed
+  staging leaves the original unchanged. Refuse unknown/newer/incomplete schemas.
+- Older builds may refuse the split Calendar version and cannot read the new
+  Habits file. Do not use an old build after upgrading or copy old backup files
+  over current databases as an automatic recovery step.
 
 ## Data scope and later work
 
-- SQLite persistence currently covers only the independent Calendar launcher.
-  Its brown scheduled to-dos are calendar entries; linking them to the separate
-  To-dos list is future integration work. No other tab's data is stored in this
-  schema yet; the older multi-tab app does not read or write this database.
-- Keep calendar data local to the laptop. Do not seed sample personal entries,
-  migrate Goodnotes records automatically, or add automatic device sync.
-- Keep private records, populated databases, migration backups, and secrets out
-  of Git. Tests must use disposable databases rather than the real user file.
-- Extend this storage foundation through future versioned migrations when
-  integrating the full dashboard, preserving calendar IDs, records, and the
-  established file location. Add persistent schemas for other features only
-  when that work is explicitly undertaken.
-- User-facing full backup/restore and CSV export remain deferred. Automatic
-  pre-migration backups protect upgrades and do not constitute those features.
+- The active prototype implements Dashboard, Calendar, and Habits only. The
+  Calendar-only launcher reads only Calendar's file after the shared legacy
+  split preparation. Brown scheduled to-dos are still standalone calendar entries.
+- Keep additional data-owning tabs in separate databases when integrated. Do
+  not expand the habit prototype into unfinished Quotes/Projects/Statistics.
+- Keep data local; no automatic device sync, personal examples, Goodnotes
+  import, CSV export, or user-facing full backup/restore in this revision.
+- Populated databases, migration manifests/backups, and private records belong
+  outside the repository. Verification must use temporary databases.
