@@ -10,6 +10,7 @@ tab. Use the items below as requirements when implementing each feature.
 ## Wishlists
 
 # Planned Tabs
+Ideas for tabs to be implemented later on.
 ## Quotes
 ## To-Do
 ## Budget
