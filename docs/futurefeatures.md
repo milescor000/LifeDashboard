@@ -4,6 +4,7 @@ tab. Use the items below as requirements when implementing each feature.
 ## General
 ## Dashboard
 - Change the title of the To-Do widget from "To-Do Top 5" to just To-Do
+- Delete the "Life Dashboard" in the top-left corner.
 ## Calendar
 ## Habits
 ## Macro Tracker
