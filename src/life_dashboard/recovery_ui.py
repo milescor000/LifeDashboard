@@ -13,6 +13,7 @@ from .statistics_store import StatisticsStore
 from .statistics_service import StatisticsService
 from .scripture_store import ScriptureStore
 from .scripture_service import ScriptureService
+from .wishlists_store import WishlistsStore
 from .data_recovery import create_backup,restore_backup,validate_archive
 
 
@@ -25,12 +26,13 @@ class RecoveryDialog(QDialog):
         self.setMinimumWidth(380)
         self.stores_closed=False
         layout=QVBoxLayout(self)
-        layout.addWidget(label('Includes all tab databases, Scripture reflections, and saved preferences.'))
+        layout.addWidget(label('Includes all tab databases, wishlists, Scripture reflections, and saved preferences.'))
         layout.addWidget(button('Create full backup…',self.backup))
         layout.addWidget(button('Restore full backup…',self.restore))
         layout.addWidget(button('Close',self.accept))
 
     def backup(self):
+        if not self.host.wishlists.flush():return
         default=Path.home()/f'LifeDashboard-{datetime.now():%Y%m%d-%H%M%S}.ldbackup'
         filename,_=QFileDialog.getSaveFileName(self,'Create full backup',str(default),'LifeDashboard backup (*.ldbackup)')
         if not filename:return
@@ -47,7 +49,7 @@ class RecoveryDialog(QDialog):
         self.stores_closed=True
         if self.host.scripture.dialog is not None:self.host.scripture.dialog.reject()
         self.host.scripture_service.cancel()
-        for store in (self.host.scripture_store,self.host.statistics_store,self.host.macro_store,self.host.calendar_store,self.host.store,self.host.preferences):store.close()
+        for store in (self.host.wishlists_store,self.host.scripture_store,self.host.statistics_store,self.host.macro_store,self.host.calendar_store,self.host.store,self.host.preferences):store.close()
 
     def reopen_stores(self):
         opened=[]
@@ -60,6 +62,7 @@ class RecoveryDialog(QDialog):
             statistics=StatisticsStore(self.root/'statistics.sqlite3');opened.append(statistics)
             scripture=ScriptureStore(self.root/'scripture_study.sqlite3');opened.append(scripture)
             scripture_service=ScriptureService(scripture,habits)
+            wishlists=WishlistsStore(self.root/'wishlists.sqlite3');opened.append(wishlists)
         except Exception:
             for store in opened:store.close()
             raise
@@ -68,6 +71,8 @@ class RecoveryDialog(QDialog):
         host.macro_store=macro;host.macro_service=service;host.macro_tracker.service=service
         host.statistics_store=statistics;host.statistics_service=StatisticsService(statistics,habits)
         host.scripture_store=scripture;host.scripture_service=scripture_service
+        host.wishlists_store=wishlists
+        host.wishlists.profile=None
         host.calendar.store=calendar
         self.stores_closed=False
         host.tab_list.reload()
@@ -84,6 +89,7 @@ class RecoveryDialog(QDialog):
         self.restore_from(filename)
 
     def restore_from(self,filename):
+        if not self.host.wishlists.flush():return False
         try:
             with TemporaryDirectory(prefix='lifedashboard-review-') as work:
                 manifest=validate_archive(filename,work)
@@ -91,7 +97,7 @@ class RecoveryDialog(QDialog):
             QMessageBox.critical(self,'Invalid backup',str(exc));return False
         answer=QMessageBox.question(self,'Restore full backup',
             f"Restore {Path(filename).name}?\nSaved: {manifest.get('created_at','Unknown')}\n\n"
-            'This replaces all tab data, including Scripture reflections and preferences. A full backup of the current data will be kept first.',
+            'This replaces all tab data, including wishlists, Scripture reflections, and preferences. A full backup of the current data will be kept first.',
             QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
         if answer!=QMessageBox.StandardButton.Yes:return False
         try:

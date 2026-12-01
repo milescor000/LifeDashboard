@@ -10,7 +10,7 @@ def period_start(day, period):
     first=date(day.year,1,1)
     if period=='week':return max(first,day-timedelta(days=(day.weekday()+1)%7))
     if period=='month':return day.replace(day=1)
-    if period in ('year','up_to_date'):return first
+    if period=='year':return first
     raise ValueError('Choose a Statistics period.')
 
 
@@ -26,7 +26,6 @@ def current_year_periods(today):
         start=date(today.year,month,1)
         yield 'month',start,min(today,date(today.year,month,calendar.monthrange(today.year,month)[1]))
     yield 'year',first,today
-    yield 'up_to_date',first,today
 
 
 class StatisticsService:

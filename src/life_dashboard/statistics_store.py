@@ -6,6 +6,7 @@ from datetime import date
 from .calendar_store import StoreError, database_path
 from .sqlite_store import SQLiteStore
 
+# Accept older archives; new calculations only generate week/month/year rows.
 PERIODS = ('week', 'month', 'year', 'up_to_date')
 
 

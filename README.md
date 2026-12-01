@@ -1,9 +1,9 @@
 # LifeDashboard
 
 LifeDashboard is a local desktop app built with Python, PySide6, and Qt Widgets.
-The `feature/scripture-study` prototype has six tabs: **Dashboard**, **Calendar**,
-**Habits**, **Macro Tracker**, **Statistics**, and **Scripture Study**. It saves calendar entries, habit history, food
-logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, and interface preferences locally.
+The `feature/wishlists` prototype has seven tabs: **Dashboard**, **Calendar**,
+**Habits**, **Macro Tracker**, **Statistics**, **Scripture Study**, and **Wishlists**. It saves calendar entries, habit history, food
+logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, wishlists, and interface preferences locally.
 The interface uses a black background, white text, green accents, and monospaced
 text.
 
@@ -27,7 +27,7 @@ If the environment already exists, reuse it and run the last two commands.
 After replacing or moving the source folder, repeat the install command from
 that folder. Keep the application-data directory described below.
 
-For this prototype, download the ZIP from `feature/scripture-study`, extract it
+For this prototype, download the ZIP from `feature/wishlists`, extract it
 to a new folder, and run the install command from the folder containing
 `pyproject.toml`. An editable installation points to that specific folder;
 downloading a different ZIP alone does not change which copy Python runs.
@@ -139,11 +139,11 @@ Calendar data file.
 
 ### Statistics
 
-- Choose Weekly, Monthly, Yearly, or Up to date. Weekly and Monthly let you
+- Choose Weekly, Monthly, or Yearly. Weekly and Monthly let you
   choose a date to review another period in the current calendar year.
 - Each habit shows completed/tracked days, completion percentage, and its
   numeric average for the selected period, labeled Weekly average, Monthly
-  average, Yearly average, or Up to date average. Study Time uses credited hours.
+  average or Yearly average. Study Time uses credited hours.
   Values display two decimals.
 - Averages use only nonzero logged numeric values within the selected period.
   Zero/missing values are excluded from averages; no eligible values displays —.
@@ -157,7 +157,7 @@ Calendar data file.
   highlighted. A split green/red cell means it is both highest and lowest.
   Habits with no tracked days receive no ranking highlight.
 - Weeks run Sunday–Saturday; the week crossing January 1 starts at January 1.
-  Yearly and Up to date both summarize January 1 through today.
+  Yearly summarizes January 1 through today.
 - Summaries save to `statistics.sqlite3` and refresh after habit/food corrections
   or reopening. On January 1 (or the next launch), only derived Statistics
   summaries reset. Original habit history and all other tab data remain intact.
@@ -190,6 +190,42 @@ Calendar data file.
 - Reading progress and completed notes use `scripture_study.sqlite3` in the same
   application-data directory as other tabs. They are retained across years.
 
+### Wishlists
+
+- **Add person** creates a named profile for a gift recipient. Choose a person
+  from the dropdown to switch between their lists.
+- Each person starts with a **General** category. Add category tabs to organize
+  their gifts, rename categories, and delete empty categories. Keep the default
+  category; it can be renamed. Move gifts between categories using **Edit gift**.
+- **Add gift** saves an item with a name, category, and optional price. Edit or
+  delete individual gifts; deleting a gift also removes it from the budget.
+- Enter a budget amount and press **Save budget** or finish editing. Check the
+  **Budget** box beside gifts in any category to add them to the separate purchase
+  table. Totals and remaining budget update immediately as gifts change. Each
+  person's budget, selections, categories, and gifts persist independently.
+- Prices use exact cents and display two decimals. A blank price means **Not
+  priced**, distinct from 0.00. Unpriced selections are counted and excluded from
+  the priced total; remaining budget is based on known prices. Negative remaining
+  funds indicate an over-budget plan. **Remove from budget** keeps the gift.
+- **Purchased** asks for confirmation, deletes only the selected gifts from that
+  person's gift tables/database, clears selections, and resets their budget amount
+  to blank. Other gifts, categories, people, and tabs remain unchanged.
+- Existing freeform lists upgrade once: every nonblank line becomes an unpriced
+  gift in General, including repeated lines. The exact original text is retained
+  under **Profile notes**, which also supports optional autosaved notes. Editing
+  profile notes does not add, edit, or delete gift items. The selected person
+  reopens on restart.
+- **Delete person…** asks for confirmation and deletes only that profile and its
+  gift list. Other people and all other tabs keep their saved data. An empty
+  collection shows Add person guidance and disabled gift/budget controls.
+- Blank and duplicate names are rejected. Failed or conflicting saves retain
+  your text and show Retry/Reload controls. Switching, closing, or restoring is
+  blocked while unsaved text needs attention. Reloading asks before discarding
+  an unsaved draft; copy any text you want to keep first.
+- Profiles, categories, gifts, budgets, notes, and selection use `wishlists.sqlite3` in the
+  same per-user application-data directory as the other databases. Full backup
+  and restore includes them.
+
 ### Sidebar and saved preferences
 
 Dashboard stays visible and first. Drag visible tabs below it to reorder.
@@ -211,9 +247,10 @@ section. Tab visibility/order and Dashboard layout survive restart.
 | `macro_tracker.sqlite3` | Saved foods, daily entries, goals, and existing habit links | 1 |
 | `statistics.sqlite3` | Derived habit summaries for the current calendar year | 1 |
 | `scripture_study.sqlite3` | Verified verses, completed reflections, and reading progress | 1 |
+| `wishlists.sqlite3` | People, categories, gifts/prices, individual purchase budgets, notes, and selection | 2 |
 | `settings.sqlite3` | Tab visibility/order and Dashboard layout | 1 |
 
-Calendar, Habits, Macro Tracker, Statistics, and Scripture Study each have a **Database path** button that
+Calendar, Habits, Macro Tracker, Statistics, Scripture Study, and Wishlists each have a **Database path** button that
 displays only its file path. Dashboard reads the databases and has no separate database.
 Print all locations without opening or creating files:
 
@@ -231,7 +268,7 @@ for schemas and compatibility details.
 
 Use **Backup/restore** in the sidebar:
 
-1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, and settings/preferences. The completed archive is verified before it replaces
+1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and settings/preferences. The completed archive is verified before it replaces
    an existing selected backup file.
 2. **Restore full backup…** validates the selected archive and asks for
    confirmation. Close other LifeDashboard instances first. The app creates a
@@ -262,14 +299,14 @@ Habits rows update. Also review backup/restore and restart persistence.
 
 To review the Statistics changes, select Failed for a habit today, confirm its
 red box/X, and correct it to Completed. Log study time or food, open Statistics,
-and switch all four periods; select an earlier week/month this year. Confirm the
+and switch all three periods; select an earlier week/month this year. Confirm the
 food-name column is widest in Macro Tracker, then restart to check saved data.
 The automated checks simulate the annual reset using disposable databases.
 
-Full backups include six databases (archive format 4). Older three-, four-, and
-five-database backups remain supported; missing owners are initialized in staging.
+Full backups include seven databases (archive format 5). Older three-, four-,
+five-, and six-database backups remain supported; missing owners are initialized in staging.
 Restoring an older backup replaces all current tab data, including any Scripture
-notes absent from that backup, after making a full safety backup of current data.
+notes or wishlists absent from that backup, after making a full safety backup of current data.
 
 For Scripture Study testing, start a verse and close early after typing; reopen
 and confirm the same verse, blank text, and 10:00 countdown. Complete a full
@@ -292,3 +329,21 @@ high/low highlights in every period, compare averages using values such as
 10.00, 0.00, and 20.00 (mean 15.00), and verify Scripture browsing stays hidden
 until Display verse is pressed. Midnight rollover and saved-history preservation
 are also covered by the automated checks.
+
+To try Wishlists, add two people and create gifts in General and another category.
+Use prices such as 0.10 and 0.20, plus a blank price. Set a budget and check gifts
+across categories; confirm the priced subtotal, unknown-price count, and remaining
+funds. Edit a selected gift's price, remove a selection, switch people, and restart.
+Each plan should remain separate. Cancel Purchased first, then confirm and verify
+only that person's selected gifts disappear and their budget resets. Test full
+backup/restore with categories, prices, and both people's plans.
+
+The Wishlists schema-1 upgrade creates a `wishlists.before-v1-to-v2-*.sqlite3`
+backup, verifies the original profile records and converted gifts, and retains
+profile notes exactly. Full backups from either Wishlists schema remain supported;
+older schema-1 backups upgrade in isolated staging before restoration. Keep using
+this build after upgrading; older builds may refuse the newer schema.
+
+Statistics now offers only Weekly, Monthly, and Yearly; the redundant Up to date
+view is removed. Earlier Statistics caches remain compatible and are refreshed
+without changing saved habit history.
