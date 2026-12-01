@@ -8,6 +8,9 @@ tab. Use the items below as requirements when implementing each feature.
 ## Statistics
 ## Scripture Study
 ## Wishlists
+
+<br>
+
 # Planned Tabs
 Ideas for tabs to be implemented later on.
 ## Quotes
