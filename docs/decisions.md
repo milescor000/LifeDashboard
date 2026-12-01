@@ -65,7 +65,7 @@ contains launch and usage instructions.
 |---|---|
 | Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
 | Location | Stable per-user LifeDashboard application-data directory outside the repository, independent of branch, source folder, and virtual environment |
-| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 1, settings 1 |
+| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 2, settings 1 |
 | Save behavior | Commit successful edits immediately; preserve unrelated records, timestamps, IDs, and numeric precision; guard study increments/corrections atomically |
 | Conflicts | Revisions reject stale calendar/definition edits; errors never substitute empty data or claim a failed write succeeded |
 | Database-location controls | Per-data-tab button displays only its file path; CLI prints all paths; no global location button |
@@ -126,8 +126,14 @@ contains launch and usage instructions.
 | Area | Decision |
 |---|---|
 | Profiles | Named gift recipients, with create/switch/delete controls; start empty |
-| Gift ideas | One freeform multiline text box per person; preserve plain text and line breaks |
-| Saving | Save each edit immediately and remember selected person; retain drafts on errors |
+| Gift ideas | Category tabs with separate tables; every item belongs to one person's category; General initially; item names/prices/category editable; gift deletion confirmed |
+| Categories | Add/rename; delete only empty non-default categories; retain one renameable default category |
+| Prices | Optional nonnegative exact integer cents; display two decimals; distinguish blank and zero |
+| Budgets | Independent saved amount and gift selections per person; checkbox selections across categories populate a separate live budget table; removing a selection keeps the gift |
+| Budget totals | Sum known prices; display remaining funds and unpriced count; allow highlighted negative balance; blank budget is unset |
+| Purchased | Confirm, atomically delete only selected gifts and reset that person's budget amount; keep other gifts/people/categories; reject stale confirmations |
+| Saving | Save item/category/selection changes immediately; budget on editing-finished or Save budget; notes as typed; remember selected person; retain drafts on errors |
+| Legacy notes | Back up schema 1; copy nonblank lines to General items once, including duplicates; preserve exact original text as optional profile notes; notes are separate from items |
 | Deletion | Confirm removal of one person and their list; preserve every other person/tab; restore empty guidance after the last deletion |
 | Conflicts | Revision checks protect other-instance edits/deletes; failed drafts block switching/closing/restore until saved or explicitly reloaded |
-| Ownership | `wishlists.sqlite3`, schema 1; profiles, notes, revisions/timestamps, selected-person state; included in full backup/restore |
+| Ownership | `wishlists.sqlite3`, schema 2; profiles, categories, items/prices, budgets, notes, revisions/timestamps, selection; full backup format 5 remains seven files and accepts both Wishlists schemas |

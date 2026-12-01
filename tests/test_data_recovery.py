@@ -44,6 +44,11 @@ class RecoveryTests(unittest.TestCase):
         bob=self.wishlists.add_profile('Bob')
         self.wishlists.save_notes(bob,'A bicycle bell')
         self.wishlists.select_profile(alice.id)
+        alice=self.wishlists.get_profile(alice.id)
+        books=self.wishlists.save_category(alice,'Books')
+        gift=self.wishlists.save_item(self.wishlists.get_profile(alice.id),books,'A priced book',1230)
+        self.wishlists.select_item(self.wishlists.get_profile(alice.id),gift,True)
+        self.wishlists.save_budget(self.wishlists.get_profile(alice.id),5000)
         self.archive=self.root/'saved.ldbackup'
         ticks=[0.0];started=datetime.now().astimezone()
         scripture_service=ScriptureService(self.scripture,self.hab,clock=lambda:ticks[0],wall=lambda:ticks[0],now=lambda:started+timedelta(seconds=ticks[0]))
@@ -76,6 +81,9 @@ class RecoveryTests(unittest.TestCase):
         self.prefs.save_hidden_tabs([])
         alice=next(profile for profile in self.wishlists.list_profiles() if profile.name=='Alice')
         self.wishlists.save_notes(alice,'A later gift idea')
+        self.wishlists.save_budget(self.wishlists.get_profile(alice.id),9999)
+        for gift in self.wishlists.items(alice.id,selected_only=True):
+            self.wishlists.select_item(self.wishlists.get_profile(alice.id),gift['id'],False)
 
     def test_round_trip_preserves_exact_calendar_habits_and_all_preferences(self):
         self.mutate();previous=self.snapshot()
@@ -95,6 +103,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.scripture.history(1)[0]['notes'],'A reflection retained by full backup.')
         self.assertEqual(self.scripture.progress()['next_ordinal'],2)
         self.assertEqual([(p.name,p.notes) for p in self.wishlists.list_profiles()],[('Alice','A book\nA warm scarf'),('Bob','A bicycle bell')])
+        alice=next(p for p in self.wishlists.list_profiles() if p.name=='Alice')
+        self.assertEqual((self.wishlists.budget(alice.id)['amount'],self.wishlists.budget(alice.id)['spent']),(5000,1230))
 
     def test_corrupt_archive_never_touches_current_data_or_closes_stores(self):
         invalid=self.root/'bad.ldbackup';invalid.write_bytes(b'not a backup')
@@ -306,6 +316,28 @@ class RecoveryTests(unittest.TestCase):
             before=self.snapshot()
             with self.assertRaisesRegex(StoreError,'Wishlist profile'):restore_backup(invalid,self.root,self.close_stores)
             self.assertEqual(self.snapshot(),before)
+
+    def test_previous_wishlist_schema_backup_is_upgraded_in_staging_without_changing_archive(self):
+        with TemporaryDirectory() as workdir:
+            work=Path(workdir);manifest=validate_archive(self.archive,work)
+            path=work/'wishlists.sqlite3';path.unlink()
+            with closing(sqlite3.connect(path,isolation_level=None)) as connection:
+                connection.executescript((Path(__file__).parent/'fixtures/wishlists_v1.sql').read_text())
+                connection.execute("INSERT INTO wishlist_profiles(id,name,notes) VALUES('old','Original person',?)",('Book\nScarf',))
+                connection.execute("UPDATE wishlist_state SET selected_profile_id='old'")
+            manifest['files']['wishlists.sqlite3']={'sha256':file_hash(path),'records':fingerprint(path)}
+            archive=self.root/'schema-one.ldbackup';self.rebuild_archive(archive,work,manifest)
+            before=file_hash(archive)
+            safety=restore_backup(archive,self.root,self.close_stores);self.open_stores()
+            self.assertEqual(file_hash(archive),before);self.assertTrue(safety.is_file())
+            self.assertEqual(self.wishlists.get_profile('old').notes,'Book\nScarf')
+            self.assertEqual([row['title'] for row in self.wishlists.items('old')],['Book','Scarf'])
+            self.assertEqual(self.hab.get_day(self.day).credited,60)
+            with TemporaryDirectory() as verify:
+                validate_archive(safety,verify)
+                with closing(WishlistsStore(Path(verify)/'wishlists.sqlite3')) as store:
+                    alice=next(p for p in store.list_profiles() if p.name=='Alice')
+                    self.assertEqual(store.budget(alice.id)['spent'],1230)
 
 
 if __name__=='__main__':unittest.main()

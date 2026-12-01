@@ -53,7 +53,7 @@ def validate_owner(name,path):
               'macro_tracker.sqlite3':{'macro_foods','macro_entries','macro_goals','macro_habit_links'},
               'statistics.sqlite3':{'statistics_state','habit_statistics'},
               'scripture_study.sqlite3':{'scripture_verses','scripture_progress','scripture_entries'},
-              'wishlists.sqlite3':{'wishlist_profiles','wishlist_state'},
+              'wishlists.sqlite3':{'wishlist_profiles','wishlist_state'}|({'wishlist_categories','wishlist_items','wishlist_budgets'} if version>=2 else set()),
               'settings.sqlite3':{'preferences'}}
     if tables!=expected[name]:raise StoreError(f'Unrecognized tables in {name}.')
     if name=='calendar.sqlite3':
@@ -115,7 +115,7 @@ def validate_owner(name,path):
         try:store.validate()
         finally:store.close()
     elif name=='wishlists.sqlite3':
-        if version!=1:raise StoreError('Unsupported Wishlists backup version.')
+        if version not in (1,2):raise StoreError('Unsupported Wishlists backup version.')
         store=WishlistsStore(path)
         try:store.validate()
         finally:store.close()

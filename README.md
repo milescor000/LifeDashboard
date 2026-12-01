@@ -194,16 +194,35 @@ Calendar data file.
 
 - **Add person** creates a named profile for a gift recipient. Choose a person
   from the dropdown to switch between their lists.
-- Type gift ideas in the freeform text box. Changes save locally as you type;
-  each person's list is separate. The last selected person reopens on restart.
+- Each person starts with a **General** category. Add category tabs to organize
+  their gifts, rename categories, and delete empty categories. Keep the default
+  category; it can be renamed. Move gifts between categories using **Edit gift**.
+- **Add gift** saves an item with a name, category, and optional price. Edit or
+  delete individual gifts; deleting a gift also removes it from the budget.
+- Enter a budget amount and press **Save budget** or finish editing. Check the
+  **Budget** box beside gifts in any category to add them to the separate purchase
+  table. Totals and remaining budget update immediately as gifts change. Each
+  person's budget, selections, categories, and gifts persist independently.
+- Prices use exact cents and display two decimals. A blank price means **Not
+  priced**, distinct from 0.00. Unpriced selections are counted and excluded from
+  the priced total; remaining budget is based on known prices. Negative remaining
+  funds indicate an over-budget plan. **Remove from budget** keeps the gift.
+- **Purchased** asks for confirmation, deletes only the selected gifts from that
+  person's gift tables/database, clears selections, and resets their budget amount
+  to blank. Other gifts, categories, people, and tabs remain unchanged.
+- Existing freeform lists upgrade once: every nonblank line becomes an unpriced
+  gift in General, including repeated lines. The exact original text is retained
+  under **Profile notes**, which also supports optional autosaved notes. Editing
+  profile notes does not add, edit, or delete gift items. The selected person
+  reopens on restart.
 - **Delete person…** asks for confirmation and deletes only that profile and its
   gift list. Other people and all other tabs keep their saved data. An empty
-  collection shows Add person guidance and a disabled editor.
+  collection shows Add person guidance and disabled gift/budget controls.
 - Blank and duplicate names are rejected. Failed or conflicting saves retain
   your text and show Retry/Reload controls. Switching, closing, or restoring is
   blocked while unsaved text needs attention. Reloading asks before discarding
   an unsaved draft; copy any text you want to keep first.
-- Profiles, gift ideas, and selection are stored in `wishlists.sqlite3` in the
+- Profiles, categories, gifts, budgets, notes, and selection use `wishlists.sqlite3` in the
   same per-user application-data directory as the other databases. Full backup
   and restore includes them.
 
@@ -228,7 +247,7 @@ section. Tab visibility/order and Dashboard layout survive restart.
 | `macro_tracker.sqlite3` | Saved foods, daily entries, goals, and existing habit links | 1 |
 | `statistics.sqlite3` | Derived habit summaries for the current calendar year | 1 |
 | `scripture_study.sqlite3` | Verified verses, completed reflections, and reading progress | 1 |
-| `wishlists.sqlite3` | Named people, freeform gift ideas, revisions, and selected person | 1 |
+| `wishlists.sqlite3` | People, categories, gifts/prices, individual purchase budgets, notes, and selection | 2 |
 | `settings.sqlite3` | Tab visibility/order and Dashboard layout | 1 |
 
 Calendar, Habits, Macro Tracker, Statistics, Scripture Study, and Wishlists each have a **Database path** button that
@@ -311,9 +330,20 @@ high/low highlights in every period, compare averages using values such as
 until Display verse is pressed. Midnight rollover and saved-history preservation
 are also covered by the automated checks.
 
-To try Wishlists, add two people, enter different gift ideas for each, switch
-between them, and restart the app. Cancel a deletion first, then confirm it and
-verify the other person's list remains. Test full backup/restore with gift ideas.
+To try Wishlists, add two people and create gifts in General and another category.
+Use prices such as 0.10 and 0.20, plus a blank price. Set a budget and check gifts
+across categories; confirm the priced subtotal, unknown-price count, and remaining
+funds. Edit a selected gift's price, remove a selection, switch people, and restart.
+Each plan should remain separate. Cancel Purchased first, then confirm and verify
+only that person's selected gifts disappear and their budget resets. Test full
+backup/restore with categories, prices, and both people's plans.
+
+The Wishlists schema-1 upgrade creates a `wishlists.before-v1-to-v2-*.sqlite3`
+backup, verifies the original profile records and converted gifts, and retains
+profile notes exactly. Full backups from either Wishlists schema remain supported;
+older schema-1 backups upgrade in isolated staging before restoration. Keep using
+this build after upgrading; older builds may refuse the newer schema.
+
 Statistics now offers only Weekly, Monthly, and Yearly; the redundant Up to date
 view is removed. Earlier Statistics caches remain compatible and are refreshed
 without changing saved habit history.

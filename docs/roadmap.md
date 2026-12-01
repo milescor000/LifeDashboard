@@ -100,8 +100,16 @@ review steps are in [README](../README.md).
 ## Implemented Wishlists
 
 - [x] Wishlists sidebar tab, matching heading, and compatible saved tab settings.
-- [x] Named profiles for people, profile switching, separate freeform gift lists,
+- [x] Named profiles for people, switching, per-person category tabs and gift tables,
   immediate local saves, and selected-person persistence across restart.
+- [x] Default General category; category create/rename/safe empty deletion; gift
+  create/edit/move/delete with optional exact prices.
+- [x] Separate saved budgets and selected gifts per person, live priced totals,
+  unpriced indicators, remaining funds, and reversible selection changes.
+- [x] Confirmed, atomic Purchased action deletes only planned gifts and resets
+  that person's budget; rollback and revision checks protect failed/stale actions.
+- [x] Backed-up, verified schema-1 to schema-2 migration copies gift lines once
+  and retains exact original notes, profile records, and selected person.
 - [x] Empty-state guidance; blank/duplicate-name validation; confirmed deletion
   removes only that person's profile/list and preserves all others.
 - [x] Revisions protect conflicting edits; failed saves retain drafts and prevent
@@ -114,7 +122,7 @@ review steps are in [README](../README.md).
 ## Implemented storage and recovery
 
 - [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 3,
-  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 1, and application preferences schema 1.
+  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 2, and application preferences schema 1.
 - [x] Immediate transactional saves, revision conflict checks, and retained
   precision, identifiers, timestamps, and history.
 - [x] Backed-up, verified compatibility migrations, including separate-file

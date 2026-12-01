@@ -247,11 +247,28 @@ text on the dark menu.
 
 - Add a Wishlists sidebar tab with a matching page heading. Preserve existing
   saved tab order/visibility and append Wishlists to older valid orders.
-- Create named profiles for different gift recipients, switch between profiles,
-  and provide one freeform multiline gift-ideas editor per selected person.
+- Create named profiles for gift recipients and switch between profiles.
+- Give every profile a General category initially. Display a separate gift table
+  in each category tab. Allow adding/renaming categories and deleting empty
+  non-default categories. Preserve one default category, which may be renamed.
+- Require a nonblank gift name and a category belonging to its person. Support
+  adding, editing, moving between categories, and confirmed deletion of gifts.
+  Prices are optional nonnegative amounts with at most two decimals, stored as
+  integer cents. Preserve the difference between unpriced and a zero price.
+- Save a separate budget amount and selected gifts for every person. Save the
+  amount when editing finishes or Save budget is pressed; checkboxes in category
+  tables add/remove gifts from a separate budget table. Removing a selection must
+  keep the gift. Selected item edits/deletions update the budget immediately.
+- Show the priced subtotal and remaining budget with two decimals, permit and
+  highlight over-budget plans, and count unpriced selected gifts explicitly.
+  Exclude unknown prices from totals rather than presenting the plan as fully priced.
+- Purchased confirms the destructive action, then atomically deletes selected
+  gifts for that person only and resets their budget amount to blank. Preserve
+  unselected gifts, categories, other people, and other tabs. Failure rolls back
+  both deletion and budget reset; stale confirmations cannot purchase changed lists.
 - Start empty and show useful Add person guidance when no profiles exist.
   Reject blank or duplicate names, including case-insensitive duplicates.
-- Save gift text immediately as it changes; preserve each person's text and
+- Save gift/category/selection changes immediately. Save profile notes as typed and
   remember the selected profile across restarts. Refreshes must not erase drafts.
 - Confirm before deleting a profile and its gift list. Delete only that person;
   retain other profiles and all other tab data. Deleting the final person restores
@@ -260,7 +277,11 @@ text on the dark menu.
   failure, retain the text, explain the failure, and offer Retry or confirmed
   Reload. Block profile/tab switching, closing, and backup/restore while a dirty
   draft cannot be saved. Never report a failed write as saved.
-- Persist definitions, gift text, revisions/timestamps, and selected-person state
+- Preserve original freeform text as optional Profile notes. During the backed-up
+  schema-1 upgrade, copy each nonblank line to an unpriced General item exactly
+  once. Keep repeated lines, original profiles/revisions/timestamps/selection,
+  and exact original notes. Verify conversion and integrity before committing.
+- Persist profiles, categories, gifts/prices, budgets, revisions/timestamps, notes, and selected-person state
   in `wishlists.sqlite3`, with an independent versioned schema outside Git.
   Include Wishlists in the existing full-backup/restore flow.
 
@@ -297,7 +318,7 @@ Each file has its own `PRAGMA user_version`.
 | Macro Tracker 1 | `macro_foods`: reusable foods and serving nutrients. `macro_entries`: dated serving amounts and nutrient snapshots. `macro_goals`: effective-dated daily thresholds. `macro_habit_links`: stable IDs for the existing three Habits goals. |
 | Statistics 1 | `statistics_state`: current calendar year/calculation date. `habit_statistics`: per-habit period dates, completion counts/percentages, and numeric averages grouped by unit. Derived only; original records stay in Habits. |
 | Scripture Study 1 | `scripture_verses`: verified offline text and references. `scripture_progress`: next ordinal, reading cycle, revision. `scripture_entries`: session ID, verse/cycle, start/end timestamps, start-date habit credit, 600-second duration, notes, linked habit ID. |
-| Wishlists 1 | `wishlist_profiles`: stable ID, person name, plain-text gift ideas, revision, timestamps. `wishlist_state`: selected profile ID, cleared safely when a person is deleted. |
+| Wishlists 2 | `wishlist_profiles`: stable ID, person name, original/optional notes, revision, timestamps. `wishlist_state`: selected profile ID. `wishlist_categories`: person-owned categories with one default. `wishlist_items`: person/category, gift name, nullable integer price in cents, budget selection. `wishlist_budgets`: nullable integer budget in cents per person. Composite foreign keys prevent cross-person category links. |
 | Settings 1 | `preferences`: JSON values for tab order, hidden tabs, and Dashboard widget order/visibility. |
 
 Enforce foreign keys. Calendar children refer to stable event IDs; recurring
