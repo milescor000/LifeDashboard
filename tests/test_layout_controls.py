@@ -65,7 +65,7 @@ class LayoutControlTests(unittest.TestCase):
     def test_all_widgets_can_be_hidden_reordered_and_restored_with_saved_preferences(self):
         w=self.window
         for key in ('study','schedule','todos'):
-            action=next(a for a in w.widgets_menu.actions() if a.isCheckable() and a.text()=={'study':'Study Time','schedule':'Week calendar','todos':'To-Do • Top 5'}[key])
+            action=next(a for a in w.widgets_menu.actions() if a.isCheckable() and a.text()=={'study':'Study Time','schedule':'Week calendar','todos':'To-Do'}[key])
             action.trigger();self.app.processEvents()
         self.assertTrue(w.study.isHidden());self.assertTrue(w.schedule_widget.isHidden())
         self.assertTrue(w.widgets_button.isVisible())

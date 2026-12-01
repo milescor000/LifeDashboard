@@ -129,7 +129,7 @@ def validate_owner(name,path):
             for row in store.connection.execute('SELECT value FROM preferences'):json.loads(row[0])
         finally:store.close()
     elif name=='todos.sqlite3':
-        if version!=1:raise StoreError('Unsupported To-Do backup version.')
+        if version not in (1,2):raise StoreError('Unsupported To-Do backup version.')
         store=TodoStore(path)
         try:store.validate()
         finally:store.close()
@@ -186,6 +186,11 @@ def validate_archive(archive,directory):
                 wishlists.close()
             if fmt in (1,2,3,4,5):
                 todos=TodoStore(directory/'todos.sqlite3');todos.close()
+            with closing(sqlite3.connect(directory/'todos.sqlite3')) as links:
+                links.execute('ATTACH DATABASE ? AS calendar_db',(str(directory/'calendar.sqlite3'),))
+                if links.execute('''SELECT 1 FROM todos t LEFT JOIN calendar_db.calendar_events c ON c.id=t.calendar_event_id
+                    WHERE t.calendar_event_id IS NOT NULL AND (c.id IS NULL OR c.category!='To-do' OR c.start_date!=c.end_date)''').fetchone():
+                    raise StoreError('Invalid To-Do / Calendar link in backup.')
             return manifest
     except (BadZipFile,sqlite3.Error,ValueError,KeyError,TypeError,RuntimeError) as exc:
         raise StoreError(f'Invalid LifeDashboard backup: {exc}') from exc

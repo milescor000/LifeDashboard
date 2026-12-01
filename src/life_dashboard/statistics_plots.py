@@ -17,7 +17,7 @@ def timestamp(day):
 
 class StatisticsPlots(QWidget):
     def __init__(self,host):
-        super().__init__();self.host=host;self.key=None;self.points=[];self.today=date.today()
+        super().__init__();self.host=host;self.key=None;self.points=[];self.today=date.today();self.creation_dates={}
         layout=QVBoxLayout(self);layout.setContentsMargins(0,14,0,0);layout.setSpacing(12)
         controls=QHBoxLayout();controls.addWidget(label('Habit'))
         self.habit=QComboBox();self.habit.setAccessibleName('Habit to plot');self.habit.addItem('All habits combined',None)
@@ -37,7 +37,7 @@ class StatisticsPlots(QWidget):
         self.habit.currentIndexChanged.connect(self.render_safely);self.frequency.currentIndexChanged.connect(self.render_safely)
 
     def refresh(self,habits,today,active=False):
-        self.today=today;selected=self.habit.currentData()
+        self.today=today;self.creation_dates={habit.id:habit.created_on for habit in habits};selected=self.habit.currentData()
         self.habit.blockSignals(True)
         try:
             self.habit.clear();self.habit.addItem('All habits combined',None)
@@ -54,7 +54,9 @@ class StatisticsPlots(QWidget):
         period=self.frequency.currentData();habit_id=self.habit.currentData()
         rows=self.host.statistics_store.completion_trend(period,habit_id)
         # Keep no-data and future periods blank instead of manufacturing zeroes.
-        self.points=[row for row in rows if row['tracked'] and row['start'].year==self.today.year]
+        created=self.creation_dates.get(habit_id) if habit_id else min(self.creation_dates.values(),default=date(self.today.year,1,1))
+        self.points=[{**row,'start':max(row['start'],created)} for row in rows
+                     if created is not None and row['tracked'] and row['start'].year==self.today.year]
         key=(self.today,period,habit_id,self.habit.currentText(),tuple((r['start'],r['end'],r['completed'],r['tracked']) for r in self.points))
         if key==self.key:return
         self.key=key

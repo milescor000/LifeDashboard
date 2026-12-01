@@ -29,13 +29,12 @@ class TodoStoreTests(unittest.TestCase):
         self.assertEqual(self.store.list_tasks(),[])
         first=self.store.add('First');second=self.store.add('Second');third=self.store.add('Third')
         self.store.reorder(self.store.list_tasks(),[third.id,first.id,second.id])
-        second=self.store.update(self.store.get(second.id),title='Second edited',completed=True)
+        self.store.update(self.store.get(second.id),title='Second edited',completed=True)
         self.assertEqual([task.title for task in self.store.list_tasks()],['Third','First'])
         self.store.close();self.store=TodoStore(self.root/'todos.sqlite3')
         self.assertEqual([task.id for task in self.store.list_tasks()],[third.id,first.id])
-        self.assertEqual(self.store.get(second.id).title,'Second edited')
-        self.store.update(self.store.get(second.id),completed=False)
-        self.assertEqual(len(self.store.list_tasks()),3);self.store.validate()
+        self.assertIsNone(self.store.get(second.id))
+        self.assertEqual(len(self.store.list_tasks()),2);self.store.validate()
         with self.assertRaises(ValueError):self.store.add('  ')
 
     def test_transfer_is_one_brown_untimed_single_day_entry_and_no_duplicate(self):
@@ -44,13 +43,13 @@ class TodoStoreTests(unittest.TestCase):
         entries=self.calendar.list_entries();self.assertEqual(len(entries),1)
         entry=entries[0];self.assertEqual((entry.id,entry.title,entry.start,entry.end,entry.kind,entry.time),(ident,'Buy a book',day,day,'To-do',''))
         self.assertEqual(entry.category_info[2],'#daa878');self.assertEqual(entry.urgency,'life')
-        self.assertEqual(self.store.list_tasks(),[])
+        self.assertEqual(self.store.get(task.id).calendar_event_id,entry.id)
         with self.assertRaises(ConflictError):self.store.transfer(task,day,self.calendar)
         self.assertEqual(len(self.calendar.list_entries()),1)
 
     def test_transfer_failure_rolls_back_both_databases(self):
         task=self.store.add('Must remain');before=(fingerprint(self.store.path),fingerprint(self.calendar.path))
-        self.store.connection.execute("CREATE TEMP TRIGGER fail_delete BEFORE DELETE ON todos BEGIN SELECT RAISE(ABORT,'disk failure'); END")
+        self.store.connection.execute("CREATE TEMP TRIGGER fail_delete BEFORE UPDATE ON todos BEGIN SELECT RAISE(ABORT,'disk failure'); END")
         with self.assertRaises(sqlite3.IntegrityError):self.store.transfer(task,date.today(),self.calendar)
         self.assertEqual((fingerprint(self.store.path),fingerprint(self.calendar.path)),before)
 
@@ -100,13 +99,9 @@ class TodoUITests(unittest.TestCase):
         self.assertEqual(self.window.todo_preview.tasks[0].title,'Highest')
         self.panel.list.item(0).setCheckState(Qt.CheckState.Checked)
         self.assertEqual(self.panel.list.count(),6);self.assertNotIn('Highest',[t.title for t in self.window.todo_preview.tasks])
-        self.panel.show_completed.setChecked(True)
-        self.assertEqual(self.panel.list.count(),7);self.assertFalse(self.panel.up.isEnabled())
-        self.panel.list.item(0).setCheckState(Qt.CheckState.Unchecked)
-        self.panel.show_completed.setChecked(False)
         self.window.close();self.window.deleteLater();self.app.processEvents()
         self.window=HabitWindow(self.habits);self.window.show();self.panel=self.window.todos
-        self.assertEqual(self.window.todo_preview.tasks[0].title,'Highest')
+        self.assertEqual(self.window.todo_preview.tasks[0].title,'Task 0')
 
     def test_transfer_dialog_cancel_and_success_refresh_calendar_and_dashboard(self):
         self.add('Scheduled work');self.panel.list.setCurrentRow(0)
@@ -117,7 +112,7 @@ class TodoUITests(unittest.TestCase):
         def transfer():
             dialog=next(w for w in self.app.topLevelWidgets() if isinstance(w,ScheduleDialog) and w.isVisible());dialog.day.setDate(day);dialog.accept()
         QTimer.singleShot(0,transfer);self.panel.schedule_button.click()
-        self.assertEqual(self.panel.list.count(),0);self.assertEqual(self.window.todo_preview.tasks,[])
+        self.assertEqual(self.panel.list.count(),1);self.assertEqual(len(self.window.todo_preview.tasks),1)
         event=self.window.calendar_store.list_entries()[0]
         self.assertEqual((event.kind,event.start,event.title),('To-do',day,'Scheduled work'))
         self.assertTrue(any(item.title=='Scheduled work' for item in self.window.schedule_data.events))

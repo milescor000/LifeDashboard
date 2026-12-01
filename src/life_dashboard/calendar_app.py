@@ -394,7 +394,9 @@ class CalendarWindow(QMainWindow):
 
     def complete_event(self, occurrence):
         # Defer rebuilding rows until Qt finishes handling the checkbox signal.
-        QTimer.singleShot(0, lambda: self.delete_occurrence(occurrence, confirm=False))
+        if occurrence.event.recurring:
+            QTimer.singleShot(0, lambda: self.delete_occurrence(occurrence, confirm=False))
+        else:QTimer.singleShot(0,lambda:self.write(lambda:self.store.complete(occurrence.event)))
 
     def move_event(self, occurrence, target):
         if target == occurrence.day:

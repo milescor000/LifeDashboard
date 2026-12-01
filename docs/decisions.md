@@ -12,9 +12,9 @@ contains launch and usage instructions.
 | Platform | Local desktop application using Python 3.10+, PySide6, and Qt Widgets |
 | Appearance | Black background, white text, green accents, readable monospaced styling, and concise labels |
 | Tab headings | Exactly Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and To-Do, matching their sidebar labels |
-| Sidebar | Dashboard remains visible and first; other tabs can be hidden and drag-reordered; Manage tabs remains accessible |
+| Sidebar | No LIFE DASHBOARD logo; Dashboard remains visible and first; other tabs can be hidden and drag-reordered; Manage tabs remains accessible |
 | Dashboard header | Local date and live 12-hour AM/PM clock, independent of widget visibility |
-| Dashboard widgets | Combined Study Time, Week calendar, and bordered To-Do top-five card; Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
+| Dashboard widgets | Combined Study Time, Week calendar, and bordered To-Do card (first five tasks); Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
 | Saved layout | Tab visibility/order and widget visibility/order persist in application settings |
 | Number presentation | Measurements, numeric targets/totals, and percentages display two decimals; dates and structural counts retain normal formatting; stored precision is preserved |
 
@@ -65,7 +65,7 @@ contains launch and usage instructions.
 |---|---|
 | Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
 | Location | Stable per-user LifeDashboard application-data directory outside the repository, independent of branch, source folder, and virtual environment |
-| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 2, To-Do 1, settings 1 |
+| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 2, To-Do 2, settings 1 |
 | Save behavior | Commit successful edits immediately; preserve unrelated records, timestamps, IDs, and numeric precision; guard study increments/corrections atomically |
 | Conflicts | Revisions reject stale calendar/definition edits; errors never substitute empty data or claim a failed write succeeded |
 | Database-location controls | Per-data-tab button displays only its file path; CLI prints all paths; no global location button |
@@ -98,11 +98,13 @@ contains launch and usage instructions.
 | Scope | Summary table: Weekly, Monthly, Yearly; Plots: Weekly/Monthly completion; current local calendar year only |
 | Plot selections | Each habit or All habits combined; fixed 0.00–100.00% axis, full January–December date range, partial current periods, hover dates/counts/percentages |
 | Combined plots | Sum completed habit-days / sum tracked habit-days; exclude untracked periods, pre-creation and future dates; true tracked zero is 0.00% |
+| Plot start | First point clipped to creation date inside its initial week/month; full-year axis retained; combined starts at earliest tracked date |
+| Deleted habits | Atomically remove all cached Statistics rows when deleting a habit/history; omit it from selectors and combined totals |
 | Plot ownership | Read-only Qt Charts view of existing Statistics schema-1 summaries; refresh after corrections/year rollover; no new dependencies or schema changes |
 | Periods | Sunday–Saturday weeks clipped at January 1; select previous weeks/months this year; Yearly means January 1 through today |
 | Completion | Completed / tracked elapsed days from creation, using recorded targets; include zero/missing and pending dates in the denominator; exclude future and pre-creation dates |
 | Averages | Mean of nonzero logged values in the selected period; exclude zero/missing samples; show — for no samples; use credited study hours and separate historical units |
-| Presentation | One row per habit in saved group/order; completion percentages and averages use two decimals; average-column heading matches the period |
+| Presentation | Compact Summary footer with tooltip details; fit up to 20 rows at 1180×760 without vertical scrolling; one row per habit in saved group/order; completion percentages and averages use two decimals; average-column heading matches the period |
 | Rankings | All highest completion cells green and all lowest red; habits without tracked days are unranked; split green/red when the same value is both |
 | Storage | Separate `statistics.sqlite3`, schema 1; save derived period summaries and calculation year/date; refresh on source changes and restart |
 | Retention | On January 1 or next launch, replace the prior year's summaries and reclaim pages; retain original Habits history and all other tab data |
@@ -146,12 +148,14 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Scope | One simple list, empty initially; sidebar/page heading To-Do |
-| Priority | Manual order, highest first; drag and Higher/Lower; persist immediately; new tasks last |
-| Completion | Check to hide from active list and preview; Show completed allows restoration; reorder active list only |
-| Editing/deletion | Edit names; confirm permanent deletion; revisions protect stale changes |
-| Dashboard | First five active tasks in saved order, empty-state guidance, Open To-Do; saved widget controls |
-| Transfer | Chosen planned work date; one brown untimed single-date Calendar entry; atomically remove task; Calendar owns the event afterwards |
-| Atomicity | Attached SQLite transaction across To-Do and Calendar, rollback journal requirement; failure leaves both owners unchanged; repeated/stale transfer rejected |
-| Ownership | `todos.sqlite3`, schema 1; tasks/completion/positions/revisions/timestamps; eight-file backup format 6, older three- through seven-file archives supported |
-| Preferences | Append To-Do tab and top-five widget to older valid settings while keeping order and visibility |
+| Scope | Simple active list; empty initially; sidebar/page heading To-Do |
+| Priority | Manual highest-first order; drag and Higher/Lower; persist immediately; new tasks last |
+| Completion | Delete immediately, with no completed-task history; linked completion from either side atomically deletes both records |
+| Dashboard | Bordered widget titled To-Do, showing first five tasks; scheduled tasks remain until completed |
+| Scheduling | Chosen planned work date; retain task with unique Calendar link to one brown untimed event; rescheduling reuses it |
+| Edits | Titles synchronize both ways; Calendar moves/times allowed; linked type remains single-date Scheduled to-do |
+| Explicit deletion | To-Do deletion confirms and deletes both; Calendar deletion unlinks and keeps task unscheduled |
+| Atomicity | Attached SQLite transactions and rollback journals for scheduling, edits, and completion; failures/stale operations preserve data |
+| Ownership | `todos.sqlite3`, schema 2; active tasks/positions/revisions/timestamps/Calendar links; eight-file archive format 6 accepts schemas 1 and 2 |
+| Migration | Backup schema 1, preserve/verify all active records, purge completed rows, retain original; old unlinked Calendar transfers remain unchanged |
+| Recovery | Validate cross-file links; upgrade older archives in staging; keep source archives and pre-restore safety copies |

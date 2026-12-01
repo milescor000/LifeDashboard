@@ -122,17 +122,28 @@ review steps are in [README](../README.md).
 ## Implemented To-Do and Wishlists refinement
 
 - [x] To-Do tab, empty starting state, title creation/editing, confirmed deletion,
-  completion/restoration, and immediate persistence in a separate schema-1 file.
+  destructive completion, and immediate persistence in a separate schema-2 file.
 - [x] Drag priority ordering and Higher/Lower controls, retained across restart.
-- [x] Bordered Dashboard top-five active-task widget with empty state, navigation, and
+- [x] Bordered Dashboard widget titled To-Do, showing the first five active tasks with empty state, navigation, and
   saved visibility/order compatible with existing layouts.
-- [x] Atomic chosen-date transfer to one brown untimed Calendar entry; no lost
-  task or partial event on failure; existing Calendar features retained.
+- [x] Atomic chosen-date scheduling to one brown untimed Calendar entry; retained
+  linked task, no duplicate on rescheduling, synchronized completion from either
+  side, title edits, and safe unlinking on Calendar deletion.
+- [x] Backed-up schema-2 upgrade verifies active tasks and purges old completed
+  history; source backup retained, old unlinked Calendar entries preserved.
 - [x] Full eight-database backup format 6, older three- through seven-file
   archive compatibility, safe staging, and pre-restore safety backups.
 - [x] Wishlists uses only Gift ideas and Budget views with more space; Profile
   notes UI removed, original text retained in storage/backups, all profiles,
   gifts, categories, budgets, and safeguards retained.
+
+## Implemented latest refinements
+
+- [x] Dashboard widget title To-Do and removed sidebar logo.
+- [x] Compact Statistics footer/tooltips and fitted rows for all 20 habits.
+- [x] Habit deletion removes cached Statistics atomically; plots begin at creation.
+- [x] Bidirectional linked task completion, no completed history, protected schema
+  upgrade, cross-file backup validation, and old archive compatibility.
 
 ## Implemented Statistics plots
 
@@ -148,7 +159,7 @@ review steps are in [README](../README.md).
 ## Implemented storage and recovery
 
 - [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 3,
-  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 2, To-Do schema 1, and application preferences schema 1.
+  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 2, To-Do schema 2, and application preferences schema 1.
 - [x] Immediate transactional saves, revision conflict checks, and retained
   precision, identifiers, timestamps, and history.
 - [x] Backed-up, verified compatibility migrations, including separate-file

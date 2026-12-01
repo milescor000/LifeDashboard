@@ -81,7 +81,7 @@ class Preferences(SQLiteStore):
 
 
 WIDGET_IDS=('study','schedule','todos')
-WIDGET_NAMES={'study':'Study Time','schedule':'Week calendar','todos':'To-Do • Top 5'}
+WIDGET_NAMES={'study':'Study Time','schedule':'Week calendar','todos':'To-Do'}
 
 
 def validate_layout(layout):

@@ -341,6 +341,9 @@ class CalendarStore:
 
     def save(self, entry):
         self.validate(entry)
+        if entry.revision and self._todo_change(entry,'save'):
+            entry.revision+=1
+            return
         with self.transaction():
             if entry.revision == 0:
                 self.connection.execute(
@@ -364,6 +367,20 @@ class CalendarStore:
         entry.revision += 1
 
     def delete(self, entry):
+        if self._todo_change(entry,'delete'):return
+        self._delete(entry)
+
+    def complete(self,entry):
+        if self._todo_change(entry,'complete'):return
+        self._delete(entry)
+
+    def _todo_change(self,entry,action):
+        path=self.path.with_name('todos.sqlite3')
+        if not path.is_file():return False
+        from .todo_store import TodoStore
+        with closing(TodoStore(path)) as todos:return todos.calendar_change(entry,self,action)
+
+    def _delete(self,entry):
         with self.transaction():
             result = self.connection.execute("DELETE FROM calendar_events WHERE id=? AND revision=?", (entry.id, entry.revision))
             if result.rowcount != 1:

@@ -8,6 +8,7 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
 
 - Use a black background, white text, green accents, and readable monospaced
   styling. Keep headings identical to sidebar labels and instructions concise.
+- Remove the LIFE DASHBOARD sidebar logo; keep navigation accessible.
 - Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do to be hidden
   and visible tabs to be drag-reordered below Dashboard.
 - Keep Manage tabs accessible so hidden tabs can be restored. Save visibility
@@ -34,13 +35,13 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
 - Reuse Calendar colors, event ordering, completion, editing, and moving.
   Measure wrapped event heights and use available day-box space. Expand only
   when more complete entries cannot fit; recalculate on resize.
-- Widgets menu controls visibility of Study Time and Week calendar. An
+- Widgets menu controls visibility of Study Time, Week calendar, and To-Do. An
   arrangement dialog provides Up/Down ordering. Persist both settings.
   Keep the menu and clock accessible even if every widget is hidden.
 
-- Add a bordered To-Do widget showing only the first five active tasks in saved priority
+- Add a bordered widget titled exactly To-Do, showing only the first five active tasks in saved priority
   order, with an Open To-Do control and a useful empty state. Refresh after
-  creation, editing, completion, priority changes, transfer, and restoration.
+  creation, editing, completion, priority changes, scheduling, linked completion, and restoration.
   Include this widget in saved visibility/order without resetting older layouts.
 
 ## Calendar
@@ -179,6 +180,11 @@ text on the dark menu.
 - In Summary, offer only Weekly, Monthly, and Yearly periods; remove the redundant Up to date
   selector. Accept legacy cached summaries in older backups and regenerate current
   summaries without touching raw habit history.
+- Keep the Summary footer concise, with explanations in tooltips. Fit all rows
+  for up to 20 habits without vertical scrolling at 1180×760; elide long text
+  rather than growing rows and retain full details in tooltips.
+- Delete every cached Statistics row for a habit in the same transaction as
+  deleting that habit/history. Remove it from plot choices and combined totals.
 - Calculate and persist weekly, monthly, and yearly summaries for
   every existing habit. Show completed/tracked days, percentage, and averages
   for numeric habits. Display percentages and measurements with two decimals
@@ -214,6 +220,9 @@ text on the dark menu.
 - Plot all elapsed weekly/monthly periods across the current local calendar
   year. Use Sunday–Saturday weeks clipped at January 1, partial current periods,
   and recorded targets/outcomes from the same saved summaries as the table.
+- Anchor the first individual plot point to the habit creation date if it falls
+  inside the first tracked period. Keep the full-year axis, but no line/point
+  may start before creation. Combined plots start at the earliest tracked date.
 - Use completed/tracked habit-days for individual percentages. For combined
   percentages, sum completed and tracked counts across habits before dividing;
   do not average per-habit percentages with unequal tracking spans.
@@ -313,22 +322,26 @@ text on the dark menu.
 
 ## To-Do
 
-- Provide a To-Do sidebar tab and matching heading; start with an empty list.
-- Add/edit task titles, confirm permanent deletion, and support completion
-  checkboxes. Hide completed tasks normally; Show completed allows restoring
-  them. Preserve completed records locally until explicitly deleted.
-- Use manual list position as priority, highest first. Support drag reordering
-  and Higher/Lower controls; persist order immediately. Disable reordering while
-  Show completed is enabled. Reject stale edits/reorders without overwriting.
-- Offer a selected-day transfer to Calendar. Create exactly one untimed brown
-  To-do entry with start/end on that planned work date, then remove the source
-  task atomically using an attached SQLite transaction. Calendar owns subsequent
-  editing/moving/completion/deletion. Cancel/failure keeps the source task; stale
-  or repeated transfers must not duplicate entries. Do not modify existing events.
-- Save tasks, completion, positions, revisions, and timestamps in `todos.sqlite3`,
-  independent schema 1, outside the repository. Include it in full backup/restore.
-- Append the new tab and Dashboard widget to older valid saved preferences,
-  retaining existing order and visibility.
+- Provide a simple To-Do list with an identical sidebar/page heading; start empty.
+- Add/edit titles, confirm explicit deletion, and use manual priority order,
+  highest first, with dragging and Higher/Lower controls. Save immediately.
+- Completing a task deletes it; do not retain completed records or display a
+  completed-history control. Delete its linked Calendar entry in the same commit.
+- Schedule a task on a chosen planned work day as a brown untimed single-date
+  Scheduled to-do entry. Retain the task and link in To-Do. Scheduling an already
+  linked task updates its event rather than creating duplicates.
+- Calendar, its selected-day list, and Dashboard calendar completion delete both
+  linked records atomically. Preserve both on failure; reject stale changes.
+- Synchronize titles in either direction; Calendar moves/time edits stay supported.
+  Linked entries must retain the single-date To-do category. Explicit Calendar
+  deletion unlinks and preserves the task; explicit To-Do deletion deletes both.
+- Save links, active tasks, priorities, revisions, and timestamps in `todos.sqlite3`,
+  schema 2. Back up schema 1, verify active records unchanged, and purge its old
+  completed history. Keep the original backup. Do not reconstruct source tasks
+  removed by older one-way transfers or modify those unlinked Calendar entries.
+- Include both owners in full backup/restore. Accept schema-1 archives through
+  isolated upgrade, retain the source archive/safety copy, and validate cross-file
+  links before restore. Preserve saved tab/widget order and visibility.
 
 ## Local storage and recovery
 
@@ -364,7 +377,7 @@ Each file has its own `PRAGMA user_version`.
 | Statistics 1 | `statistics_state`: current calendar year/calculation date. `habit_statistics`: per-habit period dates, completion counts/percentages, and numeric averages grouped by unit. Derived only; original records stay in Habits. |
 | Scripture Study 1 | `scripture_verses`: verified offline text and references. `scripture_progress`: next ordinal, reading cycle, revision. `scripture_entries`: session ID, verse/cycle, start/end timestamps, start-date habit credit, 600-second duration, notes, linked habit ID. |
 | Wishlists 2 | `wishlist_profiles`: stable ID, person name, retained legacy notes (no UI editor), revision, timestamps. `wishlist_state`: selected profile ID. `wishlist_categories`: person-owned categories with one default. `wishlist_items`: person/category, gift name, nullable integer price in cents, budget selection. `wishlist_budgets`: nullable integer budget in cents per person. Composite foreign keys prevent cross-person category links. |
-| To-Do 1 | `todos`: stable ID, title, priority position, completion flag, revision, timestamps. Calendar transfers delete the source row and insert a single brown event atomically; no cross-file persistent link is required. |
+| To-Do 2 | `todos`: stable ID, title, priority, revision, timestamps, unique nullable Calendar event ID. Legacy completion column remains zero; completed tasks are deleted. Linked scheduling/completion and title edits use attached SQLite transactions. |
 | Settings 1 | `preferences`: JSON values for tab order, hidden tabs, and Dashboard widget order/visibility. |
 
 Enforce foreign keys. Calendar children refer to stable event IDs; recurring

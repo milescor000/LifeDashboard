@@ -93,7 +93,8 @@ class PlotUITests(unittest.TestCase):
             for frequency in range(2):
                 panel.frequency.setCurrentIndex(frequency)
                 rows=[row for row in self.window.statistics_store.completion_trend(panel.frequency.currentData(),panel.habit.currentData()) if row['tracked']]
-                self.assertEqual(panel.points,rows)
+                created=panel.creation_dates.get(panel.habit.currentData()) if panel.habit.currentData() else min(panel.creation_dates.values())
+                self.assertEqual(panel.points,[{**row,'start':max(row['start'],created)} for row in rows])
                 chart=panel.chart.chart();series=chart.series()[0]
                 self.assertEqual(series.count(),len(rows))
                 self.assertTrue(all(row['start'].year==today.year and row['end']<=today for row in rows))
@@ -134,7 +135,7 @@ class PlotUITests(unittest.TestCase):
 
     def test_todo_preview_is_a_bordered_group_and_fits_supported_window(self):
         widget=self.window.todo_preview
-        self.assertIsInstance(widget,QGroupBox);self.assertEqual(widget.title(),'To-Do • Top 5')
+        self.assertIsInstance(widget,QGroupBox);self.assertEqual(widget.title(),'To-Do')
         for index in range(5):self.window.todo_store.add(f'Task {index}')
         self.window.refresh_dashboard();self.app.processEvents()
         self.assertEqual(len(widget.tasks),5)

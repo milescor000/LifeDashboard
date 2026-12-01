@@ -112,7 +112,7 @@ class RecoveryTests(unittest.TestCase):
         alice=next(p for p in self.wishlists.list_profiles() if p.name=='Alice')
         self.assertEqual((self.wishlists.budget(alice.id)['amount'],self.wishlists.budget(alice.id)['spent']),(5000,1230))
         self.assertEqual([task.title for task in self.todos.list_tasks()],['Priority task'])
-        self.assertEqual(len(self.todos.list_tasks(True)),2)
+        self.assertEqual(len(self.todos.list_tasks(True)),1)
 
     def test_corrupt_archive_never_touches_current_data_or_closes_stores(self):
         invalid=self.root/'bad.ldbackup';invalid.write_bytes(b'not a backup')
@@ -365,6 +365,40 @@ class RecoveryTests(unittest.TestCase):
             with TemporaryDirectory() as verify:
                 validate_archive(safety,verify)
                 with closing(TodoStore(Path(verify)/'todos.sqlite3')) as store:self.assertEqual([t.title for t in store.list_tasks()],['Priority task'])
+
+    def test_linked_tasks_round_trip_and_still_complete_from_calendar(self):
+        task=self.todos.list_tasks()[0];self.todos.transfer(task,self.day,self.cal)
+        archive=self.root/'linked.ldbackup';create_backup(self.root,archive)
+        self.todos.update(self.todos.get(task.id),completed=True)
+        restore_backup(archive,self.root,self.close_stores);self.open_stores()
+        self.assertEqual(self.todos.get(task.id).calendar_event_id,task.id)
+        event=next(event for event in self.cal.list_entries() if event.id==task.id)
+        self.cal.complete(event);self.assertIsNone(self.todos.get(task.id))
+        self.assertEqual(len(self.cal.list_entries()),1)
+
+    def test_schema_one_todo_archive_preserves_active_tasks_and_source_archive(self):
+        with TemporaryDirectory() as workdir:
+            work=Path(workdir);manifest=validate_archive(self.archive,work);path=work/'todos.sqlite3';path.unlink()
+            with closing(sqlite3.connect(path,isolation_level=None)) as connection:
+                connection.executescript((Path(__file__).parent/'fixtures/todos_v1.sql').read_text())
+                connection.execute("INSERT INTO todos(id,title,position) VALUES('active','Old active task',0)")
+                connection.execute("INSERT INTO todos(id,title,position,completed) VALUES('done','Old done task',1,1)")
+            manifest['files']['todos.sqlite3']={'sha256':file_hash(path),'records':fingerprint(path)}
+            archive=self.root/'old-todos.ldbackup';self.rebuild_archive(archive,work,manifest);before=file_hash(archive)
+            restore_backup(archive,self.root,self.close_stores);self.open_stores()
+            self.assertEqual(file_hash(archive),before)
+            self.assertEqual([task.title for task in self.todos.list_tasks()],['Old active task'])
+            self.assertIsNone(self.todos.get('done'));self.assertEqual(self.hab.get_day(self.day).credited,60)
+
+    def test_broken_calendar_link_is_rejected_before_any_restore(self):
+        with TemporaryDirectory() as workdir:
+            work=Path(workdir);manifest=validate_archive(self.archive,work);path=work/'todos.sqlite3'
+            with closing(sqlite3.connect(path,isolation_level=None)) as connection:
+                connection.execute("UPDATE todos SET calendar_event_id='missing'")
+            manifest['files']['todos.sqlite3']={'sha256':file_hash(path),'records':fingerprint(path)}
+            archive=self.root/'broken-link.ldbackup';self.rebuild_archive(archive,work,manifest);before=self.snapshot()
+            with self.assertRaisesRegex(StoreError,'Calendar link'):restore_backup(archive,self.root,self.close_stores)
+            self.assertEqual(self.snapshot(),before)
 
 
 if __name__=='__main__':unittest.main()

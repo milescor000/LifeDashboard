@@ -72,13 +72,15 @@ Calendar data file.
 - The week calendar defaults to this Sunday–Saturday week. Arrows switch
   between this week and next week. Events use the available day-box height;
   `+N more…` opens the full list when entries overflow.
-- **Widgets** shows/hides Study Time, Week calendar, and To-Do • Top 5. **Arrange widgets…**
+- **Widgets** shows/hides Study Time, Week calendar, and To-Do. **Arrange widgets…**
   provides Up/Down ordering. Visibility and order persist, and the menu remains
   available when all widgets are hidden.
 
-- **To-Do • Top 5** has its own bordered card and shows the first five active tasks in saved priority order.
-  **Open To-Do** opens the full list; completed and transferred tasks disappear
-  from this preview. Long titles are shortened with full text in the tooltip.
+- **To-Do** has its own bordered card and shows the first five active tasks in saved priority order.
+  **Open To-Do** opens the full list; completed tasks are deleted and disappear
+  from this preview. Scheduled tasks remain until completed. Long titles are shortened with full text in the tooltip.
+
+The sidebar starts with navigation; the LIFE DASHBOARD logo has been removed.
 
 ### Calendar
 
@@ -142,6 +144,14 @@ Calendar data file.
   logged day; a day with no food entries becomes unfulfilled when locked.
 
 ### Statistics
+
+- Summary has a short footer, with explanations in hover details. Its rows adapt
+  to the available height so up to 20 habits fit without a vertical scrollbar at
+  the supported 1180×760 window size. Very long text remains available in tooltips.
+- A habit's first plot point is anchored to its creation date when it was created
+  partway through a week/month. Earlier parts of that period do not count.
+- Deleting a habit deletes its cached Statistics rows with its history in one
+  transaction; the habit also disappears from plot choices and combined totals.
 
 - **Summary** keeps the existing Weekly, Monthly, and Yearly table. **Plots**
   displays completion trends for the current local calendar year.
@@ -255,18 +265,26 @@ backups but has no editor in the interface.
 
 - Enter a task and press Enter or **Add task**. New tasks start at the bottom.
 - Priority runs from top to bottom. Drag tasks or use **↑ Higher / ↓ Lower**;
-  saved ordering also determines the Dashboard's top five.
-- Select a task to edit its title or delete it with confirmation. Check it to
-  complete it. **Show completed** lets you restore a checked task by unchecking
-  it; turn this off to reorder active tasks.
-- **Transfer to Calendar…** asks for the planned work day. Transfer creates one
-  brown, untimed, single-date **Scheduled to-do** event and removes the task from
-  To-Do. Cancel keeps it in the list. Moving, editing, completing, or deleting a
-  transferred entry happens in Calendar; it does not recreate a To-Do item.
-- Transfer commits the Calendar insert and To-Do removal together. A failed or
-  stale transfer leaves saved data intact and cannot silently duplicate a task.
-- `todos.sqlite3` stores active/completed tasks, priority, and revisions in the
-  same application-data directory. The list starts empty and saves immediately.
+  saved ordering also determines the Dashboard's first five tasks, in its
+  bordered widget titled **To-Do**.
+- Select a task to edit its title or delete it with confirmation. Checking a task
+  completes it by deleting it immediately. There is no completed-task history or
+  Show completed control. Explicitly deleting a linked task also deletes its event.
+- **Schedule in Calendar…** chooses the planned work day and creates one brown,
+  untimed, single-date Scheduled to-do event. The task stays in To-Do and on the
+  Dashboard, linked to that event. Scheduling again updates the same event's date.
+- Complete the task from either To-Do or Calendar to atomically delete both the
+  task and its linked event. This also works from the Dashboard calendar and the
+  standalone Calendar launcher. A failed write leaves both records intact.
+- Titles stay synchronized when edited in either location. Move the event in
+  Calendar as usual. A linked task must keep the Scheduled to-do event type.
+  Deleting only the Calendar entry unlinks it and keeps the task unscheduled.
+- Entries transferred by older builds remain unchanged Calendar events. Since
+  the older transfer removed their source tasks, they are not reconstructed or
+  automatically linked to unrelated tasks.
+- `todos.sqlite3`, schema 2, saves active tasks, priority, revisions, and Calendar
+  links. The schema-1 upgrade backs up the original file, verifies active records,
+  and removes old completed-task history. Its original backup is retained.
 
 ### Sidebar and saved preferences
 
@@ -290,7 +308,7 @@ section. Tab visibility/order and Dashboard layout survive restart.
 | `statistics.sqlite3` | Derived habit summaries for the current calendar year | 1 |
 | `scripture_study.sqlite3` | Verified verses, completed reflections, and reading progress | 1 |
 | `wishlists.sqlite3` | People, categories, gifts/prices, individual purchase budgets, notes, and selection | 2 |
-| `todos.sqlite3` | Tasks, completion state, priority order, and revisions | 1 |
+| `todos.sqlite3` | Active tasks, priority, revisions, and Calendar event links | 2 |
 | `settings.sqlite3` | Tab visibility/order and Dashboard layout | 1 |
 
 Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and To-Do each have a **Database path** button that
@@ -391,17 +409,23 @@ Statistics now offers only Weekly, Monthly, and Yearly; the redundant Up to date
 view is removed. Earlier Statistics caches remain compatible and are refreshed
 without changing saved habit history.
 
-To review To-Do, add six tasks, drag the last task to the top, and confirm the
-Dashboard preview updates to the first five. Complete a task, restore it through
-Show completed, and restart to check the saved order. Cancel a Calendar transfer,
-then transfer it to tomorrow and confirm one brown event appears on that date
-without an “all day” label. Check both Week and Month views and the Dashboard.
-Full backup/restore now includes eight databases (format 6); older three- through
-seven-file archives remain supported, with missing owners initialized in staging.
-Restoring one replaces newer To-Do data too, after retaining a full safety backup.
+To review To-Do, add six tasks, move the last to the top, and check the Dashboard's
+first five. Schedule a task for tomorrow; confirm it remains in To-Do and appears
+once in brown on Calendar. Schedule it again and verify the event moves rather
+than duplicates. Complete one linked task in Calendar and another in To-Do; both
+records should disappear in either case. Restart to check saved priorities/links.
+There is no completed-task history. Full backup/restore includes eight databases
+(format 6) and supports both To-Do schema versions. Schema-1 archives upgrade in
+staging and retain their source archive; restoring removes old completed history
+under the current rules and retains a full safety backup of current data first.
 
 To review these refinements, confirm Dashboard's To-Do card has a border. Open
 Statistics → Plots, switch between weekly/monthly and individual/combined habits,
 and hover over a point. Correct an editable habit entry and confirm the plot
 updates. Wishlists should show only Gift ideas and Budget for every person; saved
 gifts, categories, and purchase plans should remain intact after restart.
+
+The To-Do schema upgrade retains `todos.before-v1-to-v2-*.sqlite3` beside the live
+database. Active IDs, titles, priorities, revisions, and timestamps are verified
+before commit. Backup validation also checks that each Calendar link points to a
+single-date Scheduled to-do entry. Keep using this build after upgrading.

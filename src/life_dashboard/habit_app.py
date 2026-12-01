@@ -125,10 +125,6 @@ class HabitWindow(QMainWindow):
         outer.setContentsMargins(16, 16, 16, 16)
         outer.setSpacing(18)
         sidebar = QVBoxLayout()
-        title = label('LIFE\nDASHBOARD')
-        title.setObjectName('heading')
-        sidebar.addWidget(title)
-        sidebar.addSpacing(20)
         self.pages = QStackedWidget()
         self.dashboard_nav = button('Dashboard',lambda: self.navigate(0))
         self.dashboard_nav.setCheckable(True)
@@ -318,11 +314,13 @@ class HabitWindow(QMainWindow):
     def calendar_updated(self):
         try:
             self.refresh_dashboard()
+            if hasattr(self,'todos'):self.todos.refresh()
         except ERRORS as exc:
             self.show_error(exc)
 
     def todo_changed(self):
-        try:self.todo_preview.refresh()
+        try:
+            self.todo_preview.refresh();self.calendar.reload_calendar()
         except ERRORS as exc:self.show_error(exc)
 
     def perform_habit(self, action, message='Saved locally', *, defer_refresh=False):
