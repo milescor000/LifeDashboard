@@ -7,6 +7,9 @@ tab. Use the items below as requirements when implementing each feature.
 ## Habits
 ## Macro Tracker
 ## Statistics
+- Eliminate some text from the bottom of the statistics page so that way there is no scroll bar in the statistics table.
+- When a habit is deleted, delete all related statistics data.
+- When a habit is created, the plots begin from that date.
 ## Scripture Study
 ## Wishlists
 ## To-Do
