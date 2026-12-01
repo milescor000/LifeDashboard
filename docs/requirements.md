@@ -38,7 +38,7 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
   arrangement dialog provides Up/Down ordering. Persist both settings.
   Keep the menu and clock accessible even if every widget is hidden.
 
-- Add a To-Do widget showing only the first five active tasks in saved priority
+- Add a bordered To-Do widget showing only the first five active tasks in saved priority
   order, with an Open To-Do control and a useful empty state. Refresh after
   creation, editing, completion, priority changes, transfer, and restoration.
   Include this widget in saved visibility/order without resetting older layouts.
@@ -176,14 +176,14 @@ text on the dark menu.
 
 - Add a Statistics sidebar tab with the identical page heading. Preserve saved
   tab order/visibility; append the new tab to older valid saved orders.
-- Offer only Weekly, Monthly, and Yearly views; remove the redundant Up to date
+- In Summary, offer only Weekly, Monthly, and Yearly periods; remove the redundant Up to date
   selector. Accept legacy cached summaries in older backups and regenerate current
   summaries without touching raw habit history.
 - Calculate and persist weekly, monthly, and yearly summaries for
   every existing habit. Show completed/tracked days, percentage, and averages
   for numeric habits. Display percentages and measurements with two decimals
   while retaining calculation precision.
-- Limit all three views to the current local calendar year. Weeks run Sunday
+- Limit all three Summary periods to the current local calendar year. Weeks run Sunday
   through Saturday, clipped at January 1. Allow reviewing earlier weeks/months
   this year. Yearly covers January 1 through today; future
   dates never count as failures.
@@ -199,7 +199,7 @@ text on the dark menu.
   Use raw focus plus logged breaks for Study Time, presented in hours. Keep incompatible
   historical units in separate averages instead of combining them. Preserve
   the meaning of recorded historical types and targets.
-- In all three views, highlight the highest completion percentage green and
+- In all three Summary periods, highlight the highest completion percentage green and
   lowest red, including all ties. Exclude habits without tracked days. When the
   same value qualifies for both, use a split green/red highlight and explain it.
 - Refresh summaries after habit or Macro Tracker changes, at local day/year
@@ -208,6 +208,22 @@ text on the dark menu.
   separately. Reset those summaries on January 1 or the first subsequent launch;
   reclaim freed pages. Preserve all original habit logs, definitions, target
   history, calendar records, food logs, and saved preferences.
+
+- Keep Summary and Plots views within Statistics. Plots offers each existing
+  habit and All habits combined, with Weekly completion / Monthly completion.
+- Plot all elapsed weekly/monthly periods across the current local calendar
+  year. Use Sunday–Saturday weeks clipped at January 1, partial current periods,
+  and recorded targets/outcomes from the same saved summaries as the table.
+- Use completed/tracked habit-days for individual percentages. For combined
+  percentages, sum completed and tracked counts across habits before dividing;
+  do not average per-habit percentages with unequal tracking spans.
+- Show a fixed 0.00–100.00% vertical axis and January–December date axis. Hover
+  details show dates, counts, and two-decimal percentages. Omit periods with zero
+  tracked days; show true 0.00% for tracked but unfulfilled days. Do not plot future
+  dates or dates before creation as failures.
+- Refresh plots after corrections and day/year rollover. Start fresh each January
+  1 while preserving all original habit history. Reuse Statistics schema 1;
+  plotting is read-only and requires no new data-owning database or dependencies.
 
 ## Scripture Study
 
@@ -250,9 +266,10 @@ text on the dark menu.
 
 ## Wishlists
 
-- Reduce visual density using separate Gift ideas, Budget, and Profile notes
-  views with generous spacing. Preserve category tabs and all saved data; view
-  switching must not discard draft budget values or profile notes.
+- Reduce visual density using separate Gift ideas and Budget views with generous
+  spacing. Remove Profile notes from every profile, but retain its saved text
+  in SQLite and full backups. Preserve category tabs and all saved data; view
+  switching must not discard draft budget values.
 
 - Add a Wishlists sidebar tab with a matching page heading. Preserve existing
   saved tab order/visibility and append Wishlists to older valid orders.
@@ -277,8 +294,8 @@ text on the dark menu.
   both deletion and budget reset; stale confirmations cannot purchase changed lists.
 - Start empty and show useful Add person guidance when no profiles exist.
   Reject blank or duplicate names, including case-insensitive duplicates.
-- Save gift/category/selection changes immediately. Save profile notes as typed and
-  remember the selected profile across restarts. Refreshes must not erase drafts.
+- Save gift/category/selection changes immediately and remember the selected
+  profile across restarts. Refreshes must not erase budget drafts.
 - Confirm before deleting a profile and its gift list. Delete only that person;
   retain other profiles and all other tab data. Deleting the final person restores
   the empty state.
@@ -286,7 +303,7 @@ text on the dark menu.
   failure, retain the text, explain the failure, and offer Retry or confirmed
   Reload. Block profile/tab switching, closing, and backup/restore while a dirty
   draft cannot be saved. Never report a failed write as saved.
-- Preserve original freeform text as optional Profile notes. During the backed-up
+- Preserve original freeform text in storage/backups without a notes editor. During the backed-up
   schema-1 upgrade, copy each nonblank line to an unpriced General item exactly
   once. Keep repeated lines, original profiles/revisions/timestamps/selection,
   and exact original notes. Verify conversion and integrity before committing.
@@ -346,7 +363,7 @@ Each file has its own `PRAGMA user_version`.
 | Macro Tracker 1 | `macro_foods`: reusable foods and serving nutrients. `macro_entries`: dated serving amounts and nutrient snapshots. `macro_goals`: effective-dated daily thresholds. `macro_habit_links`: stable IDs for the existing three Habits goals. |
 | Statistics 1 | `statistics_state`: current calendar year/calculation date. `habit_statistics`: per-habit period dates, completion counts/percentages, and numeric averages grouped by unit. Derived only; original records stay in Habits. |
 | Scripture Study 1 | `scripture_verses`: verified offline text and references. `scripture_progress`: next ordinal, reading cycle, revision. `scripture_entries`: session ID, verse/cycle, start/end timestamps, start-date habit credit, 600-second duration, notes, linked habit ID. |
-| Wishlists 2 | `wishlist_profiles`: stable ID, person name, original/optional notes, revision, timestamps. `wishlist_state`: selected profile ID. `wishlist_categories`: person-owned categories with one default. `wishlist_items`: person/category, gift name, nullable integer price in cents, budget selection. `wishlist_budgets`: nullable integer budget in cents per person. Composite foreign keys prevent cross-person category links. |
+| Wishlists 2 | `wishlist_profiles`: stable ID, person name, retained legacy notes (no UI editor), revision, timestamps. `wishlist_state`: selected profile ID. `wishlist_categories`: person-owned categories with one default. `wishlist_items`: person/category, gift name, nullable integer price in cents, budget selection. `wishlist_budgets`: nullable integer budget in cents per person. Composite foreign keys prevent cross-person category links. |
 | To-Do 1 | `todos`: stable ID, title, priority position, completion flag, revision, timestamps. Calendar transfers delete the source row and insert a single brown event atomically; no cross-file persistent link is required. |
 | Settings 1 | `preferences`: JSON values for tab order, hidden tabs, and Dashboard widget order/visibility. |
 

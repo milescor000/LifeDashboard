@@ -3,11 +3,12 @@ from datetime import date
 
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QBrush, QColor, QGradient, QLinearGradient
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QHeaderView, QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QHeaderView, QMessageBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget
 
 from .calendar_app import button, date_edit, label
 from .number_format import measurement
 from .statistics_service import period_start
+from .statistics_plots import StatisticsPlots
 
 
 class StatisticsPanel(QWidget):
@@ -19,6 +20,9 @@ class StatisticsPanel(QWidget):
         heading.addWidget(title,1)
         heading.addWidget(button('Database path',lambda:QMessageBox.information(self,'Statistics database',str(self.host.statistics_store.path))))
         layout.addLayout(heading)
+        self.views=QTabWidget();layout.addWidget(self.views,1)
+        summary=QWidget();summary_layout=QVBoxLayout(summary);summary_layout.setContentsMargins(0,12,0,0)
+        self.views.addTab(summary,'Summary')
         controls=QHBoxLayout();controls.addWidget(label('Period'))
         self.period=QComboBox()
         for text,key in (('Weekly','week'),('Monthly','month'),('Yearly','year')):
@@ -27,8 +31,8 @@ class StatisticsPanel(QWidget):
         controls.addWidget(label('Date in period'))
         self.reference=date_edit(date.today());controls.addWidget(self.reference)
         controls.addWidget(button('Today',lambda:self.reference.setDate(QDate.currentDate())))
-        controls.addStretch();layout.addLayout(controls)
-        self.range_label=label('');layout.addWidget(self.range_label)
+        controls.addStretch();summary_layout.addLayout(controls)
+        self.range_label=label('');summary_layout.addWidget(self.range_label)
         self.table=QTableWidget(0,4)
         self.table.setHorizontalHeaderLabels(['Habit','Completed / tracked days','Completion','Weekly average'])
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -36,10 +40,12 @@ class StatisticsPanel(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(3,QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(self.table,1)
-        layout.addWidget(label('Weeks run Sunday–Saturday. Only dates from habit creation through today count.\n'
+        summary_layout.addWidget(self.table,1)
+        summary_layout.addWidget(label('Weeks run Sunday–Saturday. Only dates from habit creation through today count.\n'
             'Period averages exclude zero/missing values; numeric units are averaged separately. Green: highest • Red: lowest • Split: both.\n'
             'Yearly covers this calendar year through today. Statistics resets on January 1; original habit history is kept.',True))
+        self.plots=StatisticsPlots(host);self.views.addTab(self.plots,'Plots')
+        self.views.currentChanged.connect(self.refresh_safely)
         self.period.currentIndexChanged.connect(self.refresh_safely)
         self.reference.dateChanged.connect(self.refresh_safely)
 
@@ -98,3 +104,4 @@ class StatisticsPanel(QWidget):
                         item.setData(Qt.ItemDataRole.AccessibleTextRole,f'{item.text()} • {distinction}')
                 self.table.setItem(index,column,item)
         self.table.resizeRowsToContents()
+        self.plots.refresh(habits,today,active=self.views.currentWidget() is self.plots)

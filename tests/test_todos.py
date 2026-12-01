@@ -122,9 +122,9 @@ class TodoUITests(unittest.TestCase):
         self.assertEqual((event.kind,event.start,event.title),('To-do',day,'Scheduled work'))
         self.assertTrue(any(item.title=='Scheduled work' for item in self.window.schedule_data.events))
 
-    def test_wishlists_separates_gifts_budget_and_notes_and_retains_unsaved_amount(self):
+    def test_wishlists_separates_gifts_and_budget_and_retains_unsaved_amount(self):
         w=self.window;w.navigate_by_name('Wishlists');panel=w.wishlists
-        self.assertEqual([panel.sections.tabText(i) for i in range(panel.sections.count())],['Gift ideas','Budget','Profile notes'])
+        self.assertEqual([panel.sections.tabText(i) for i in range(panel.sections.count())],['Gift ideas','Budget'])
         self.assertTrue(panel.budget_group.isHidden());self.assertFalse(panel.categories.isHidden())
         with patch('life_dashboard.wishlists.QInputDialog.getText',return_value=('Alice',True)):panel.add_button.click()
         panel.sections.setCurrentIndex(1);self.assertTrue(panel.budget_group.isVisible())

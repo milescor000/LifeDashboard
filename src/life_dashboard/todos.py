@@ -3,7 +3,7 @@ from datetime import date
 
 from PySide6.QtCore import Qt,Signal
 from PySide6.QtWidgets import (QAbstractItemView,QCheckBox,QDialog,QDialogButtonBox,QHBoxLayout,
-    QInputDialog,QLineEdit,QListWidget,QListWidgetItem,QMessageBox,QSizePolicy,QVBoxLayout,QWidget)
+    QGroupBox,QInputDialog,QLineEdit,QListWidget,QListWidgetItem,QMessageBox,QSizePolicy,QVBoxLayout,QWidget)
 
 from .calendar_app import button,date_edit,label
 
@@ -134,11 +134,11 @@ class TodosPanel(QWidget):
         self.schedule_button.setEnabled(task is not None and not task.completed)
 
 
-class TodoPreview(QWidget):
+class TodoPreview(QGroupBox):
     def __init__(self,host):
-        super().__init__();self.host=host
-        layout=QHBoxLayout(self);layout.setContentsMargins(0,8,0,8);layout.setSpacing(18)
-        controls=QVBoxLayout();controls.addWidget(label('To-Do • Top 5'));controls.addWidget(button('Open To-Do',lambda:host.navigate_by_name('To-Do')))
+        super().__init__('To-Do • Top 5');self.host=host
+        layout=QHBoxLayout(self);layout.setContentsMargins(12,12,12,12);layout.setSpacing(18)
+        controls=QVBoxLayout();controls.addWidget(button('Open To-Do',lambda:host.navigate_by_name('To-Do')))
         controls.addStretch();layout.addLayout(controls)
         self.text=label('');self.text.setTextFormat(Qt.TextFormat.PlainText)
         self.text.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred);layout.addWidget(self.text,1)

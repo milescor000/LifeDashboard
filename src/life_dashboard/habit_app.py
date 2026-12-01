@@ -393,7 +393,7 @@ class HabitWindow(QMainWindow):
     def closeEvent(self, event):
         if not self.closing and not self.wishlists.flush():
             event.ignore();self.navigate_by_name('Wishlists')
-            QMessageBox.warning(self,'Unsaved wishlist changes','Your profile notes or budget amount could not be saved. They are still available in Wishlists; retry saving or copy them before closing.')
+            QMessageBox.warning(self,'Unsaved wishlist changes','Your budget amount could not be saved. It is still available in Wishlists; retry saving or copy it before closing.')
             return
         self.closing = True
         if self.scripture.dialog is not None:

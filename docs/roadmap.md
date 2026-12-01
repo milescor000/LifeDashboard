@@ -124,14 +124,26 @@ review steps are in [README](../README.md).
 - [x] To-Do tab, empty starting state, title creation/editing, confirmed deletion,
   completion/restoration, and immediate persistence in a separate schema-1 file.
 - [x] Drag priority ordering and Higher/Lower controls, retained across restart.
-- [x] Dashboard top-five active-task widget with empty state, navigation, and
+- [x] Bordered Dashboard top-five active-task widget with empty state, navigation, and
   saved visibility/order compatible with existing layouts.
 - [x] Atomic chosen-date transfer to one brown untimed Calendar entry; no lost
   task or partial event on failure; existing Calendar features retained.
 - [x] Full eight-database backup format 6, older three- through seven-file
   archive compatibility, safe staging, and pre-restore safety backups.
-- [x] Wishlists split into Gift ideas, Budget, and Profile notes views with more
-  space; all profiles, gifts, categories, budgets, notes, and safeguards retained.
+- [x] Wishlists uses only Gift ideas and Budget views with more space; Profile
+  notes UI removed, original text retained in storage/backups, all profiles,
+  gifts, categories, budgets, and safeguards retained.
+
+## Implemented Statistics plots
+
+- [x] Summary/Plots views, per-habit and combined weekly/monthly completion plots
+  across the current year, with hover details and two-decimal percentages.
+- [x] Combined percentages weighted by tracked habit-days; creation dates,
+  missing/failed days, historical goals, and partial periods match saved summaries.
+- [x] Full January–December axes; future/untracked periods blank; local date
+  boundaries, leap years, and annual reset preserve original habit history.
+- [x] Qt Charts from existing PySide6 installation; no new dependencies, data
+  owner, or schema migration. Corrections update plots from existing summaries.
 
 ## Implemented storage and recovery
 

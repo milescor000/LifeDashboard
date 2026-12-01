@@ -4,7 +4,7 @@ import re
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView,QComboBox,QDialog,QDialogButtonBox,QFormLayout,
-    QGroupBox,QHeaderView,QHBoxLayout,QInputDialog,QLineEdit,QMessageBox,QPlainTextEdit,
+    QGroupBox,QHeaderView,QHBoxLayout,QInputDialog,QLineEdit,QMessageBox,
     QTableWidget,QTableWidgetItem,QTabWidget,QVBoxLayout,QWidget)
 
 from .calendar_app import button,label
@@ -54,7 +54,7 @@ class GiftDialog(QDialog):
 class WishlistsPanel(QWidget):
     def __init__(self,host):
         super().__init__()
-        self.host=host;self.profile=None;self.loading=False;self.dirty=False;self.budget_dirty=False
+        self.host=host;self.profile=None;self.loading=False;self.budget_dirty=False
         layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0);layout.setSpacing(18)
         heading=QHBoxLayout();title=label('Wishlists');title.setObjectName('heading');heading.addWidget(title,1)
         heading.addWidget(button('Database path',lambda:QMessageBox.information(self,'Wishlists database',str(self.store.path))))
@@ -93,15 +93,11 @@ class WishlistsPanel(QWidget):
         budget_actions.addWidget(self.remove_budget_button);budget_actions.addStretch()
         self.purchase_button=button('Purchased',self.purchase);budget_actions.addWidget(self.purchase_button)
         budget_layout.addLayout(budget_actions);self.sections.addTab(self.budget_group,'Budget')
-        self.editor=QPlainTextEdit();self.editor.setAccessibleName('Gift ideas')
-        self.editor.setPlaceholderText('Optional profile notes. Use Add gift for items and prices. Notes save automatically.')
-        self.sections.addTab(self.editor,'Profile notes')
         status=QHBoxLayout();self.status=label('');status.addWidget(self.status,1)
         self.retry_button=button('Retry saving',self.flush);status.addWidget(self.retry_button)
         self.reload_button=button('Reload saved list…',self.reload_saved);status.addWidget(self.reload_button)
         layout.addLayout(status)
         self.people.currentIndexChanged.connect(self.change_person)
-        self.editor.textChanged.connect(self.text_changed)
         self.budget_amount.textEdited.connect(self.budget_edited)
         self.budget_amount.editingFinished.connect(self.flush)
         self.refresh()
@@ -118,8 +114,6 @@ class WishlistsPanel(QWidget):
         for column in range(1,len(headers)):table.horizontalHeader().setSectionResizeMode(column,QHeaderView.ResizeMode.ResizeToContents)
         return table
 
-    def toggle_notes(self):self.sections.setCurrentWidget(self.editor)
-
     def budget_edited(self):
         self.budget_dirty=True;self.set_status('Budget changed • saves when you finish editing or press Save budget')
 
@@ -131,23 +125,15 @@ class WishlistsPanel(QWidget):
         self.status.setStyleSheet('color: #ffb9bd;' if failed else 'color: #8cf0ad;')
         self.retry_button.setVisible(failed);self.reload_button.setVisible(failed)
 
-    def text_changed(self):
-        if self.loading or self.profile is None:return
-        self.dirty=self.editor.toPlainText()!=self.profile.notes
-        self.flush()
-
     def flush(self):
-        if self.profile is None or not (self.dirty or self.budget_dirty):return True
+        if self.profile is None or not self.budget_dirty:return True
         try:
-            amount=parse_money(self.budget_amount.text()) if self.budget_dirty else None
-            if self.dirty:
-                self.profile=self.store.save_notes(self.profile,self.editor.toPlainText());self.dirty=False
-            if self.budget_dirty:
-                self.store.save_budget(self.profile,amount);self.profile=self.store.get_profile(self.profile.id);self.budget_dirty=False
+            amount=parse_money(self.budget_amount.text())
+            self.store.save_budget(self.profile,amount);self.profile=self.store.get_profile(self.profile.id);self.budget_dirty=False
         except self.host.errors as error:
             self.set_status(f'Not saved: {error}',True)
             return False
-        self.dirty=False;self.set_status('Saved locally')
+        self.set_status('Saved locally')
         self.render_budget()
         return True
 
@@ -169,12 +155,7 @@ class WishlistsPanel(QWidget):
 
     def load_profile(self,profile):
         self.profile=profile
-        text=profile.notes if profile else ''
-        self.editor.blockSignals(True)
-        try:
-            if self.editor.toPlainText()!=text:self.editor.setPlainText(text)
-        finally:self.editor.blockSignals(False)
-        self.dirty=False;self.budget_dirty=False;self.editor.setEnabled(profile is not None)
+        self.budget_dirty=False
         self.people.setEnabled(profile is not None);self.delete_button.setEnabled(profile is not None)
         self.description.setText(f'Gift ideas for {profile.name}' if profile else 'No people yet. Add a person to start a gift list.')
         self.set_status('Saved locally' if profile else 'Add a person, then add gifts to General or a new category.')
@@ -336,7 +317,7 @@ class WishlistsPanel(QWidget):
         self.profile=None;self.refresh()
 
     def reload_saved(self):
-        if (self.dirty or self.budget_dirty) and QMessageBox.question(self,'Discard unsaved gift ideas',
-            'Discard unsaved profile notes or the budget amount and reload the saved list? Copy anything you want to keep first.',
+        if self.budget_dirty and QMessageBox.question(self,'Discard unsaved budget',
+            'Discard the unsaved budget amount and reload the saved list?',
             QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
-        self.dirty=False;self.budget_dirty=False;self.refresh()
+        self.budget_dirty=False;self.refresh()

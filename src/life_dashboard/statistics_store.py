@@ -67,6 +67,21 @@ class StatisticsStore(SQLiteStore):
             result[item['habit_id']]=item
         return result
 
+    def completion_trend(self,period,habit_id=None):
+        """Current-year period totals; combined percentages weight tracked habit-days."""
+        if period not in ('week','month'):raise ValueError('Choose weekly or monthly plots.')
+        state=self.connection.execute('SELECT calendar_year FROM statistics_state WHERE id=1').fetchone()
+        if state is None:return []
+        sql='''SELECT period_start,period_end,sum(completed) AS completed,sum(tracked) AS tracked
+               FROM habit_statistics WHERE period=? AND substr(period_start,1,4)=?'''
+        args=[period,str(state[0])]
+        if habit_id is not None:sql+=' AND habit_id=?';args.append(habit_id)
+        sql+=' GROUP BY period_start,period_end ORDER BY period_start'
+        return [{'start':date.fromisoformat(row['period_start']),'end':date.fromisoformat(row['period_end']),
+                 'completed':row['completed'],'tracked':row['tracked'],
+                 'percent':100*row['completed']/row['tracked'] if row['tracked'] else None}
+                for row in self.connection.execute(sql,args)]
+
     def validate(self):
         """Validate archive contents without changing retention or personal logs."""
         states=self.connection.execute('SELECT * FROM statistics_state').fetchall()

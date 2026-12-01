@@ -14,7 +14,7 @@ contains launch and usage instructions.
 | Tab headings | Exactly Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and To-Do, matching their sidebar labels |
 | Sidebar | Dashboard remains visible and first; other tabs can be hidden and drag-reordered; Manage tabs remains accessible |
 | Dashboard header | Local date and live 12-hour AM/PM clock, independent of widget visibility |
-| Dashboard widgets | Combined Study Time, Week calendar, and To-Do top five; Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
+| Dashboard widgets | Combined Study Time, Week calendar, and bordered To-Do top-five card; Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
 | Saved layout | Tab visibility/order and widget visibility/order persist in application settings |
 | Number presentation | Measurements, numeric targets/totals, and percentages display two decimals; dates and structural counts retain normal formatting; stored precision is preserved |
 
@@ -95,7 +95,10 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Scope | Weekly, Monthly, and Yearly; current local calendar year only |
+| Scope | Summary table: Weekly, Monthly, Yearly; Plots: Weekly/Monthly completion; current local calendar year only |
+| Plot selections | Each habit or All habits combined; fixed 0.00–100.00% axis, full January–December date range, partial current periods, hover dates/counts/percentages |
+| Combined plots | Sum completed habit-days / sum tracked habit-days; exclude untracked periods, pre-creation and future dates; true tracked zero is 0.00% |
+| Plot ownership | Read-only Qt Charts view of existing Statistics schema-1 summaries; refresh after corrections/year rollover; no new dependencies or schema changes |
 | Periods | Sunday–Saturday weeks clipped at January 1; select previous weeks/months this year; Yearly means January 1 through today |
 | Completion | Completed / tracked elapsed days from creation, using recorded targets; include zero/missing and pending dates in the denominator; exclude future and pre-creation dates |
 | Averages | Mean of nonzero logged values in the selected period; exclude zero/missing samples; show — for no samples; use credited study hours and separate historical units |
@@ -126,15 +129,15 @@ contains launch and usage instructions.
 | Area | Decision |
 |---|---|
 | Profiles | Named gift recipients, with create/switch/delete controls; start empty |
-| View layout | Separate Gift ideas, Budget, and Profile notes views with extra spacing; retain category tabs within Gift ideas |
+| View layout | Separate Gift ideas and Budget views; Profile notes removed for all people; retain existing text in SQLite/backups without an editor |
 | Gift ideas | Category tabs with separate tables; every item belongs to one person's category; General initially; item names/prices/category editable; gift deletion confirmed |
 | Categories | Add/rename; delete only empty non-default categories; retain one renameable default category |
 | Prices | Optional nonnegative exact integer cents; display two decimals; distinguish blank and zero |
 | Budgets | Independent saved amount and gift selections per person; checkbox selections across categories populate a separate live budget table; removing a selection keeps the gift |
 | Budget totals | Sum known prices; display remaining funds and unpriced count; allow highlighted negative balance; blank budget is unset |
 | Purchased | Confirm, atomically delete only selected gifts and reset that person's budget amount; keep other gifts/people/categories; reject stale confirmations |
-| Saving | Save item/category/selection changes immediately; budget on editing-finished or Save budget; notes as typed; remember selected person; retain drafts on errors |
-| Legacy notes | Back up schema 1; copy nonblank lines to General items once, including duplicates; preserve exact original text as optional profile notes; notes are separate from items |
+| Saving | Save item/category/selection changes immediately; budget on editing-finished or Save budget; remember selected person; retain drafts on errors |
+| Legacy notes | Back up schema 1; copy nonblank lines to General items once, including duplicates; preserve exact original text in storage/backups without a UI editor; notes are separate from items |
 | Deletion | Confirm removal of one person and their list; preserve every other person/tab; restore empty guidance after the last deletion |
 | Conflicts | Revision checks protect other-instance edits/deletes; failed drafts block switching/closing/restore until saved or explicitly reloaded |
 | Ownership | `wishlists.sqlite3`, schema 2; profiles, categories, items/prices, budgets, notes, revisions/timestamps, selection; full backup format 6 contains eight files and accepts both Wishlists schemas |

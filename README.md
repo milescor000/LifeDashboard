@@ -76,7 +76,7 @@ Calendar data file.
   provides Up/Down ordering. Visibility and order persist, and the menu remains
   available when all widgets are hidden.
 
-- **To-Do • Top 5** shows the first five active tasks in saved priority order.
+- **To-Do • Top 5** has its own bordered card and shows the first five active tasks in saved priority order.
   **Open To-Do** opens the full list; completed and transferred tasks disappear
   from this preview. Long titles are shortened with full text in the tooltip.
 
@@ -143,6 +143,21 @@ Calendar data file.
 
 ### Statistics
 
+- **Summary** keeps the existing Weekly, Monthly, and Yearly table. **Plots**
+  displays completion trends for the current local calendar year.
+- In Plots, choose a habit or **All habits combined**, then **Weekly completion**
+  or **Monthly completion**. The horizontal axis covers January–December; points
+  appear only for tracked periods through today. Current weeks/months are partial.
+- Completion is plotted from 0.00% to 100.00%. Hover over a point for its dates,
+  completed/tracked habit-days, and percentage. Before-creation/future dates are
+  excluded; no tracked days is blank, while tracked but unfulfilled days are 0.00%.
+- Combined completion is total completed habit-days divided by total tracked
+  habit-days, not an unweighted average of habits' percentages. Plots share the
+  table's recorded-goal and historical-outcome rules and update after corrections.
+- On January 1 (or the next launch), plots and derived summaries start the new
+  year. Original habit logs remain saved. Qt Charts is included with PySide6;
+  no additional plotting package or new database schema is required.
+
 - Choose Weekly, Monthly, or Yearly. Weekly and Monthly let you
   choose a date to review another period in the current calendar year.
 - Each habit shows completed/tracked days, completion percentage, and its
@@ -196,9 +211,11 @@ Calendar data file.
 
 ### Wishlists
 
-Use the separate **Gift ideas**, **Budget**, and **Profile notes** views to keep
-only the controls for the current activity on screen. Category tabs stay within
-Gift ideas, and budgets/notes keep their saved values as you switch views.
+Use the separate **Gift ideas** and **Budget** views to keep only the controls
+for the current activity on screen. Category tabs stay within Gift ideas, and
+budgets keep their saved values as you switch views. Profile notes is removed
+from every profile; existing saved text is retained in the database and full
+backups but has no editor in the interface.
 
 - **Add person** creates a named profile for a gift recipient. Choose a person
   from the dropdown to switch between their lists.
@@ -220,9 +237,9 @@ Gift ideas, and budgets/notes keep their saved values as you switch views.
   to blank. Other gifts, categories, people, and tabs remain unchanged.
 - Existing freeform lists upgrade once: every nonblank line becomes an unpriced
   gift in General, including repeated lines. The exact original text is retained
-  under **Profile notes**, which also supports optional autosaved notes. Editing
-  profile notes does not add, edit, or delete gift items. The selected person
-  reopens on restart.
+  in the database for compatibility and full backups. It is no longer displayed
+  or editable through a Profile notes tab. Gift items remain available under
+  Gift ideas. The selected person reopens on restart.
 - **Delete person…** asks for confirmation and deletes only that profile and its
   gift list. Other people and all other tabs keep their saved data. An empty
   collection shows Add person guidance and disabled gift/budget controls.
@@ -382,3 +399,9 @@ without an “all day” label. Check both Week and Month views and the Dashboar
 Full backup/restore now includes eight databases (format 6); older three- through
 seven-file archives remain supported, with missing owners initialized in staging.
 Restoring one replaces newer To-Do data too, after retaining a full safety backup.
+
+To review these refinements, confirm Dashboard's To-Do card has a border. Open
+Statistics → Plots, switch between weekly/monthly and individual/combined habits,
+and hover over a point. Correct an editable habit entry and confirm the plot
+updates. Wishlists should show only Gift ideas and Budget for every person; saved
+gifts, categories, and purchase plans should remain intact after restart.
