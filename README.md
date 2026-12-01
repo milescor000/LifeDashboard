@@ -101,8 +101,9 @@ Calendar data file.
   Failed selection for today. Numeric cells accept an amount and show completion
   status.
 - Tracking starts on creation. Earlier cells are blank and disabled. Only today
-  and yesterday can be edited; older blank cells count as unfulfilled and future
-  cells remain unavailable until their date enters that window.
+  and yesterday can be edited. Incomplete cells stay pending during that window;
+  explicit Failed selections show immediately. Unfilled dates become failed
+  when locked (the day before yesterday or earlier). Future cells stay unavailable.
 - Click a Study Time cell to open the combined focus/break logger for that date.
   Its credited total comes from the same saved logs as Dashboard.
 - Add/Edit Habit controls name, type, numeric target/unit, and group. **Effective
@@ -122,6 +123,11 @@ Calendar data file.
   and add it to the day. Amounts scale calories, protein, and added sugar from
   each food's saved serving.
 - Food names use the widest column; nutrient columns size to their contents.
+- At local midnight, the page automatically switches to the new day and its
+  food list/totals. An unlogged new day is empty; previous logs remain saved and
+  yesterday stays editable.
+- Edits or deletion confirmations opened before midnight still target the
+  original entry's date when the page rolls over.
 - Edit or delete recent food entries. Older dates and future dates are locked.
 - **Manage foods…** lets you add, edit, and delete saved foods. The initial food
   database comes from the workbook's Macro Database sheet.
@@ -135,11 +141,21 @@ Calendar data file.
 
 - Choose Weekly, Monthly, Yearly, or Up to date. Weekly and Monthly let you
   choose a date to review another period in the current calendar year.
-- Each habit shows completed/tracked days, completion percentage, and its daily
-  numeric average. Study Time uses credited hours. Values display two decimals.
-- Counts start at habit creation and stop at today. Missing days are unfulfilled
-  and contribute zero to numeric averages; future dates are excluded. Different
-  numeric units are averaged separately. Historical recorded goals are retained.
+- Each habit shows completed/tracked days, completion percentage, and its
+  numeric average for the selected period, labeled Weekly average, Monthly
+  average, Yearly average, or Up to date average. Study Time uses credited hours.
+  Values display two decimals.
+- Averages use only nonzero logged numeric values within the selected period.
+  Zero/missing values are excluded from averages; no eligible values displays —.
+  Different historical units are averaged separately.
+- Existing Statistics summaries are recalculated from saved logs after the
+  update. Zero-valued records remain saved; no personal history is removed.
+- Completion percentages still count every tracked day from creation through
+  today, including dates with zero/missing values and pending editable days.
+  Late corrections update percentages; future dates are excluded.
+- Highest completion cells are green; lowest are red. Every tied habit is
+  highlighted. A split green/red cell means it is both highest and lowest.
+  Habits with no tracked days receive no ranking highlight.
 - Weeks run Sunday–Saturday; the week crossing January 1 starts at January 1.
   Yearly and Up to date both summarize January 1 through today.
 - Summaries save to `statistics.sqlite3` and refresh after habit/food corrections
@@ -161,8 +177,10 @@ Calendar data file.
   and the computer awake during study. Only one session can run across instances.
 - Save errors keep the window/text available with a Retry button. Notes, habit
   completion, and reading progress commit together. A failed save cannot advance.
-- Browse by book/chapter/verse to review verse text and all completed reflections.
-  Browsing does not change the next study verse. After Moroni 10:34, reading
+- Choose a book/chapter/verse, then press **Display verse** to reveal the text
+  and saved reflections. Opening the tab or changing the selection keeps that
+  content hidden until Display is pressed. Browsing does not change progress.
+  The timed study window continues to show its verse immediately. After Moroni 10:34, reading
   restarts at 1 Nephi 1:1 with earlier reflections preserved.
 - General Conference Talk displays **Coming Soon**. Focus/break logging remains
   manual; the new countdown belongs only to Scripture Study.
@@ -256,7 +274,8 @@ notes absent from that backup, after making a full safety backup of current data
 For Scripture Study testing, start a verse and close early after typing; reopen
 and confirm the same verse, blank text, and 10:00 countdown. Complete a full
 session, check the Habits checkmark and saved reflection, then restart the app
-and confirm the next verse. Browse a different verse without changing progress.
+and confirm the next verse. Browse a different verse and press Display verse
+to see its text/history without changing progress.
 
 The source PDF is [resources/Book of Mormon.pdf](resources/Book%20of%20Mormon.pdf).
 Catalog provenance and developer rebuild steps are in [resources/README.md](resources/README.md).
@@ -266,3 +285,10 @@ databases; the production timer always requires the full 600 seconds.
 See [requirements](docs/requirements.md), [decisions](docs/decisions.md), and
 [roadmap](docs/roadmap.md) for the current behavior, implementation choices, and
 maintenance scope.
+
+To review the latest refinements, leave yesterday's habit blank and confirm it
+is pending, then inspect a locked blank day for its red X. Check the Statistics
+high/low highlights in every period, compare averages using values such as
+10.00, 0.00, and 20.00 (mean 15.00), and verify Scripture browsing stays hidden
+until Display verse is pressed. Midnight rollover and saved-history preservation
+are also covered by the automated checks.

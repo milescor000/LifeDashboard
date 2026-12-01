@@ -58,19 +58,24 @@ review steps are in [README](../README.md).
   most 20 g added sugar, adjustable from the tab.
 - [x] Existing Calorie Goal, Protein Goal, and Sugar Goal habit rows stay
   linked by ID and update from food logs and effective goal changes.
+- [x] Midnight automatically selects a fresh current-day food view without
+  deleting earlier logs; yesterday stays editable.
 - [x] Database location control displays only the Macro Tracker file path.
 
 ## Implemented Statistics and prototype fixes
 
 - [x] Statistics sidebar tab, matching heading, and preserved tab preferences.
 - [x] Saved weekly/monthly/yearly/up-to-date habit completion percentages and
-  numeric daily averages, with date selection for this year's weeks/months.
+  numeric period averages, with date selection for this year's weeks/months.
 - [x] Creation dates, recorded target/type/unit history, unfulfilled missing
-  entries, zero-inclusive numeric averages, and linked Study Time accounting.
+  entries, nonzero period-specific numeric averages, and linked Study Time accounting.
 - [x] Current-year-only summaries and automatic January 1 reset, retaining
   original habit history; separate Statistics database with reclaimed pages.
 - [x] Immediate refresh after corrections, restart persistence, and rollover.
-- [x] Explicit Failed and missed days share a red outlined box and red X.
+- [x] Incomplete today/yesterday cells stay pending until locked; explicit Failed
+  selections remain visible. Failed and locked missed days share a red box/X.
+- [x] Highest/lowest completion highlights across all periods, all ties, and
+  split highlighting when both rankings apply. Average headings match periods.
 - [x] Macro Tracker food names receive the widest column.
 - [x] Five-database backups, validation of Statistics contents, and support for
   earlier three-/four-file backups and interrupted restores.
@@ -85,7 +90,8 @@ review steps are in [README](../README.md).
 - [x] Automatic atomic reflection save, start-date habit credit across midnight,
   one-verse advancement, safe Retry, and duplicate-callback protection.
 - [x] Single active session across app instances; sleep/prolonged gaps interrupt.
-- [x] Book/chapter/verse history navigation; retained entries over multiple
+- [x] Book/chapter/verse history navigation with explicit Display verse; browsing
+  text/history starts hidden and clears on selection changes; retained entries over multiple
   reading cycles and wraparound at the end of the book.
 - [x] General Conference Talk displays Coming Soon.
 - [x] Separate persistent Scripture database, six-database backups, validation,

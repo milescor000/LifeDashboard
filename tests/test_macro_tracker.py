@@ -142,5 +142,79 @@ class MacroTrackerTests(unittest.TestCase):
         self.assertEqual((record['recorded_goal'],record['recorded_goal_max']),(200,300))
         self.assertEqual([h.name for h in self.habits.list_habits()].count('Calorie Goal'),1)
 
+    def test_midnight_selects_new_day_and_keeps_previous_food_history(self):
+        window=HabitWindow(self.habits);self.addCleanup(window.close)
+        panel=window.macro_tracker
+        banana=self.macros.list_foods('Banana')[0]
+        entry=self.service.add_entry(self.today,banana,1)
+        window.navigate(3)
+        self.assertEqual(len(panel.entry_rows),1)
+        following=self.today+timedelta(days=1)
+        class FollowingDate(date):
+            @classmethod
+            def today(cls):return following
+        with patch('life_dashboard.habit_app.date',FollowingDate), \
+             patch('life_dashboard.macro_tracker.date',FollowingDate), \
+             patch('life_dashboard.habit_management.date',FollowingDate), \
+             patch('life_dashboard.statistics.date',FollowingDate):
+            window.check_day()
+            self.assertEqual(panel.day,following)
+            self.assertEqual(panel.entries.rowCount(),0)
+            self.assertIn('No food entries',panel.summary.text())
+            self.assertEqual(self.macros.entries_for_date(self.today)[0].id,entry.id)
+            panel.select_day(self.today)
+            self.assertEqual(len(panel.entry_rows),1)
+            self.assertFalse(panel.save_goals_button.isEnabled())
+            self.service.update_entry(entry.id,self.today,2)
+            panel.refresh()
+            self.assertEqual(self.macros.totals_for_date(self.today)['calories'],210)
+
+    def test_midnight_replaces_an_open_yesterday_view_without_deleting_either_day(self):
+        window=HabitWindow(self.habits);self.addCleanup(window.close)
+        panel=window.macro_tracker
+        banana=self.macros.list_foods('Banana')[0]
+        self.service.add_entry(self.today-timedelta(days=1),banana)
+        panel.select_day(self.today-timedelta(days=1))
+        following=self.today+timedelta(days=1)
+        class FollowingDate(date):
+            @classmethod
+            def today(cls):return following
+        with patch('life_dashboard.macro_tracker.date',FollowingDate):
+            panel.refresh()
+            self.assertEqual(panel.day,following)
+            self.assertEqual(panel.entry_rows,[])
+        self.assertEqual(len(self.macros.entries_for_date(self.today-timedelta(days=1))),1)
+
+    def test_midnight_during_edit_or_delete_targets_the_original_food_date(self):
+        from PySide6.QtWidgets import QMessageBox
+        window=HabitWindow(self.habits);self.addCleanup(window.close)
+        panel=window.macro_tracker;banana=self.macros.list_foods('Banana')[0]
+        self.service.add_entry(self.today,banana)
+        panel.refresh();panel.entries.setCurrentCell(0,0)
+        following=self.today+timedelta(days=1)
+        class FollowingDate(date):
+            @classmethod
+            def today(cls):return following
+        def edit_answer(*args):
+            panel.refresh()
+            return 2.0,True
+        with patch('life_dashboard.macro_tracker.date',FollowingDate), \
+             patch('life_dashboard.macro_tracker.QInputDialog.getDouble',side_effect=edit_answer), \
+             patch('life_dashboard.macro_tracker.QMessageBox.warning',side_effect=AssertionError('Unexpected save error')):
+            panel.edit_entry()
+            self.assertEqual(panel.day,following)
+            self.assertEqual(panel.entry_rows,[])
+            self.assertEqual(self.macros.totals_for_date(self.today)['calories'],210)
+        panel.observed_day=self.today;panel.day=self.today;panel.refresh();panel.entries.setCurrentCell(0,0)
+        def delete_answer(*args):
+            panel.refresh()
+            return QMessageBox.StandardButton.Yes
+        with patch('life_dashboard.macro_tracker.date',FollowingDate), \
+             patch('life_dashboard.macro_tracker.QMessageBox.question',side_effect=delete_answer), \
+             patch('life_dashboard.macro_tracker.QMessageBox.warning',side_effect=AssertionError('Unexpected delete error')):
+            panel.delete_entry()
+            self.assertEqual(panel.day,following)
+        self.assertEqual(self.macros.entries_for_date(self.today),[])
+
 
 if __name__=='__main__':unittest.main()

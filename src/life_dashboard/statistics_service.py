@@ -76,7 +76,7 @@ class StatisticsService:
                 while day<=end:
                     met,numeric,unit,amount=daily[habit.id,day]
                     tracked+=1;completed+=int(met)
-                    if numeric:amounts.setdefault(unit,[]).append(amount)
+                    if numeric and amount!=0:amounts.setdefault(unit,[]).append(amount)
                     if day==end:break
                     day+=timedelta(days=1)
                 averages=[{'unit':unit,'days':len(values),'average':math.fsum(values)/len(values)}

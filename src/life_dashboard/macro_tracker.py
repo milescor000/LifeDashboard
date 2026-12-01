@@ -90,6 +90,7 @@ class MacroTrackerPanel(QWidget):
     def __init__(self, host, service):
         super().__init__()
         self.host=host;self.service=service;self.day=date.today();self.food_rows=[];self.entry_rows=[]
+        self.observed_day=self.day
         root=QVBoxLayout(self);root.setContentsMargins(0,0,0,0);root.setSpacing(10)
         heading=QHBoxLayout();title=label('Macro Tracker');title.setObjectName('heading');heading.addWidget(title,1)
         heading.addWidget(button('Database path',self.show_path));root.addLayout(heading)
@@ -134,6 +135,11 @@ class MacroTrackerPanel(QWidget):
         if day not in (date.today(),date.today()-timedelta(days=1)):return
         self.day=day;self.refresh()
 
+    def follow_day(self,today):
+        if today!=self.observed_day:
+            self.observed_day=today
+            self.day=today
+
     def save_goals(self):
         goals=MacroGoals(self.cal_min.precise_value(),self.cal_max.precise_value(),self.protein_goal.precise_value(),self.sugar_goal.precise_value())
         try:self.service.set_goals(goals)
@@ -166,15 +172,15 @@ class MacroTrackerPanel(QWidget):
         if entry is None:return
         amount,ok=QInputDialog.getDouble(self,'Edit food amount','Servings',entry.servings,0.01,100000,2)
         if not ok:return
-        try:self.service.update_entry(entry.id,self.day,amount)
+        try:self.service.update_entry(entry.id,entry.log_date,amount)
         except Exception as exc:QMessageBox.warning(self,'Entry not saved',str(exc));return
         self.host.refresh_all();self.refresh()
 
     def delete_entry(self):
         entry=self.selected_entry()
         if entry is None:return
-        if QMessageBox.question(self,'Delete food entry',f'Delete “{entry.food_name}” from this day?',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
-        try:self.service.delete_entry(entry.id,self.day)
+        if QMessageBox.question(self,'Delete food entry',f'Delete “{entry.food_name}” from {entry.log_date:%b %d, %Y}?',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
+        try:self.service.delete_entry(entry.id,entry.log_date)
         except Exception as exc:QMessageBox.warning(self,'Entry not deleted',str(exc));return
         self.host.refresh_all();self.refresh()
 
@@ -183,6 +189,7 @@ class MacroTrackerPanel(QWidget):
 
     def refresh(self):
         if not hasattr(self,'entries'):return
+        self.follow_day(date.today())
         self.day_label.setText(self.day.strftime('%A, %B %d, %Y'))
         goals=self.service.macro_store.goals_for_date(self.day)
         for control,value in ((self.cal_min,goals.calories_min),(self.cal_max,goals.calories_max),(self.protein_goal,goals.protein_min),(self.sugar_goal,goals.added_sugar_max)):control.load(value)

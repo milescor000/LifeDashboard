@@ -66,7 +66,7 @@ class ScriptureSessionDialog(QDialog):
 class ScriptureStudyPanel(QWidget):
     def __init__(self,host):
         super().__init__()
-        self.host=host;self.dialog=None
+        self.host=host;self.dialog=None;self.displayed_ordinal=None
         layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0)
         heading=QHBoxLayout();title=label('Scripture Study');title.setObjectName('heading');heading.addWidget(title,1)
         heading.addWidget(button('Database path',lambda:QMessageBox.information(self,'Scripture Study database',str(self.host.scripture_store.path))))
@@ -79,12 +79,17 @@ class ScriptureStudyPanel(QWidget):
         controls=QHBoxLayout();self.book=QComboBox();self.book.addItems(books());self.chapter=QComboBox();self.verse=QComboBox()
         for name,control in (('Book',self.book),('Chapter',self.chapter),('Verse',self.verse)):
             controls.addWidget(label(name));controls.addWidget(control,1 if name=='Book' else 0)
+        self.display_button=button('Display verse',self.display_selected)
+        controls.addWidget(self.display_button)
         layout.addLayout(controls)
+        self.empty=label('Choose a book, chapter, and verse, then press Display verse to view its text and saved reflections.',True)
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.empty,1)
         self.text=QTextBrowser();layout.addWidget(self.text,1)
         self.entries=QTextBrowser();layout.addWidget(self.entries,2)
         self.book.currentIndexChanged.connect(self.load_chapters)
         self.chapter.currentIndexChanged.connect(self.load_verses)
-        self.verse.currentIndexChanged.connect(self.show_history)
+        self.verse.currentIndexChanged.connect(self.clear_history)
         self.load_chapters()
         self.select_verse(self.host.scripture_store.progress()['next_ordinal'])
 
@@ -93,6 +98,7 @@ class ScriptureStudyPanel(QWidget):
         self.book.setCurrentText(verse.book)
         self.chapter.setCurrentIndex(self.chapter.findData(verse.chapter))
         self.verse.setCurrentIndex(self.verse.findData(ordinal))
+        self.clear_history()
 
     def load_chapters(self,*args):
         self.chapter.blockSignals(True);self.chapter.clear()
@@ -105,11 +111,21 @@ class ScriptureStudyPanel(QWidget):
         for verse in catalog():
             if verse.book==self.book.currentText() and verse.chapter==self.chapter.currentData():
                 self.verse.addItem(str(verse.verse),verse.ordinal)
-        self.verse.blockSignals(False);self.show_history()
+        self.verse.blockSignals(False);self.clear_history()
+
+    def clear_history(self,*args):
+        self.displayed_ordinal=None
+        self.text.clear();self.entries.clear()
+        self.text.hide();self.entries.hide();self.empty.show()
+
+    def display_selected(self):
+        self.displayed_ordinal=self.verse.currentData()
+        self.show_history()
 
     def show_history(self,*args):
-        ordinal=self.verse.currentData()
+        ordinal=self.displayed_ordinal
         if ordinal is None:return
+        self.empty.hide();self.text.show();self.entries.show()
         verse=self.host.scripture_store.verse(ordinal)
         self.text.setPlainText(f'{verse.reference}\n\n{verse.text}')
         history=self.host.scripture_store.history(ordinal)

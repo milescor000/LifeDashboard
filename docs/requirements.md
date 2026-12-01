@@ -113,8 +113,9 @@ text on the dark menu.
   an empty habit cell on a locked date counts as unfulfilled. Future dates remain
   unavailable until they enter the editable window.
 - Show both explicit Failed entries (including today) and missed past days
-  with a red outlined box and red X. Keep pending, unlogged today distinct.
-- Distinguish goal met, missed past goal, pending today, and future dates by
+  with a red outlined box and red X. Incomplete cells stay pending for both
+  today and yesterday; only locked unfilled dates become failed automatically.
+- Distinguish goal met, missed locked goal, pending editable dates, and future dates by
   symbols/colors. Do not display textual habit-type labels inside cells.
 - A check-in cell lets the user explicitly choose Completed or Failed. Editable
   check-ins can be corrected or cleared. Numeric cells accept an amount only for
@@ -141,6 +142,11 @@ text on the dark menu.
 - Start with 1,900–2,100 calories, at least 152 g protein, and at most 20 g added sugar. Goals are adjustable in this tab. Goal changes take effect from the change date forward; earlier goal history and completion outcomes stay unchanged.
 - Link to the existing Calorie Goal, Protein Goal, and Sugar Goal Habits by stable IDs. Do not create duplicates when those definitions already exist. Update their numeric values and completion statuses when food entries or goals change.
 - Make the food-name column widest; size numeric columns to their contents.
+- At local midnight, automatically select the new current date and refresh its
+  entry list/totals. An unlogged new day starts empty. Retain all older entries;
+  yesterday remains selectable and editable. Rollover must not delete food logs.
+  An edit/delete dialog crossing midnight must target its original entry date
+  and continue to enforce the normal two-day editing window.
 - Show daily totals and goal progress for all three measures. Save Macro Tracker data in `macro_tracker.sqlite3`.
 
 ### Study Time accounting
@@ -177,10 +183,17 @@ text on the dark menu.
   saved record that meets the applicable recorded target, including minimum,
   maximum, range, and check-in targets. A missing entry is unfulfilled even when
   a zero value would meet a maximum target.
-- Numeric daily averages include missed/unlogged numeric days as zero. Use raw
-  focus plus logged breaks for Study Time, presented in hours. Keep incompatible
+- Numeric averages use only nonzero logged values within the selected period,
+  with a period-specific average column label. Exclude missing and zero values
+  from the average numerator and sample count; show no average when none remain.
+  Preserve zero/missing dates in completion-percentage calculations under the
+  existing goal rules, including pending dates in the tracked-day denominator.
+  Use raw focus plus logged breaks for Study Time, presented in hours. Keep incompatible
   historical units in separate averages instead of combining them. Preserve
   the meaning of recorded historical types and targets.
+- In all four views, highlight the highest completion percentage green and
+  lowest red, including all ties. Exclude habits without tracked days. When the
+  same value qualifies for both, use a split green/red highlight and explain it.
 - Refresh summaries after habit or Macro Tracker changes, at local day/year
   rollover, on review, and after restart. Habit edits/deletions update summaries.
 - Store only current-year derived summaries in `statistics.sqlite3`, versioned
@@ -216,8 +229,12 @@ text on the dark menu.
 - Link the existing Scripture Study habit by ID, retaining renames. Require its
   applicable type to be Done / not done. If missing, let the user add a check-in
   named Scripture Study and link it; never silently replace a definition/history.
-- Browse by book, chapter, and verse to view scripture text and all completed
-  reflections for that verse. Browsing does not move reading progress. Preserve
+- Keep book/chapter/verse navigation and add Display verse. On opening the
+  tab or changing a selector, clear/hide the browsing verse text and reflections
+  until Display is pressed. Explicitly displayed content can refresh after saves;
+  selecting another verse requires Display again. Timed sessions show their verse
+  immediately. Display reveals scripture text and all completed reflections.
+  Browsing does not move reading progress. Preserve
   distinct entries across rereadings. After Moroni 10:34, wrap to 1 Nephi 1:1.
 - Persist verses, progress, and completed reflections in `scripture_study.sqlite3`
   outside the repository. Keep Scripture history across years; the Statistics

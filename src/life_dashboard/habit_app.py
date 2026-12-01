@@ -357,6 +357,7 @@ class HabitWindow(QMainWindow):
                 self.week_index = 0
             self.today = today
             self.habits.follow_month(today)
+            self.macro_tracker.follow_day(today)
             try:
                 self.refresh_all()
             except ERRORS as exc:
