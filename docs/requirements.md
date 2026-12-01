@@ -1,14 +1,14 @@
 # LifeDashboard Requirements
 
 Current behavior of the Python/PySide6 Qt Widgets application on
-`feature/statistics`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, and Statistics. Launch instructions are
+`feature/scripture-study`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, and Scripture Study. Launch instructions are
 in [README](../README.md); implementation choices are in [decisions](decisions.md).
 
 ## Interface and navigation
 
 - Use a black background, white text, green accents, and readable monospaced
   styling. Keep headings identical to sidebar labels and instructions concise.
-- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics to be hidden
+- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study to be hidden
   and visible tabs to be drag-reordered below Dashboard.
 - Keep Manage tabs accessible so hidden tabs can be restored. Save visibility
   and complete ordering immediately and restore them after restart.
@@ -188,6 +188,41 @@ text on the dark menu.
   reclaim freed pages. Preserve all original habit logs, definitions, target
   history, calendar records, food logs, and saved preferences.
 
+## Scripture Study
+
+- Add a Scripture Study tab and matching heading. Append it to existing valid
+  tab orders, preserve visibility/order, and support the same Manage tabs controls.
+- Implement Book of Mormon Verse; show General Conference Talk as Coming Soon
+  without a start button.
+- Use the repository's `resources/Book of Mormon.pdf` as the verse source.
+  Bundle the extracted offline catalog: 15 books, 239 chapters, 6,604 sequential
+  verses, with book/chapter/verse references and source-page provenance. Exclude
+  headers, summaries, footnotes/markers, and pronunciation-guide text. Verify
+  book/chapter totals, consecutive verse numbers, and the source PDF checksum.
+- Start at 1 Nephi 1:1. A session displays the current verse, a full ten-minute
+  countdown, and one notes box. Store one text entry per completed session.
+- Record the computer's local date/time when the window opens. On full timer
+  completion, save the reflection, mark the existing linked Scripture Study
+  habit completed for the start date, and advance exactly once. Close the window
+  only after saving succeeds. Credit the start date across midnight/year rollover.
+- Closing or interrupting a session before completion discards unfinished text,
+  does not credit the habit, and does not advance. Restart the same verse with
+  blank text and a fresh ten-minute timer. Detect prolonged heartbeat gaps or
+  clock interruptions (including sleep) and require restarting the session.
+- Allow one active session across app instances. Protect against repeated timer
+  callbacks and stale progress. Save reflections, the habit record, and progress
+  atomically across the Scripture/Habits databases; roll back failures. Keep
+  notes in the open window and offer Retry when completion cannot be saved.
+- Link the existing Scripture Study habit by ID, retaining renames. Require its
+  applicable type to be Done / not done. If missing, let the user add a check-in
+  named Scripture Study and link it; never silently replace a definition/history.
+- Browse by book, chapter, and verse to view scripture text and all completed
+  reflections for that verse. Browsing does not move reading progress. Preserve
+  distinct entries across rereadings. After Moroni 10:34, wrap to 1 Nephi 1:1.
+- Persist verses, progress, and completed reflections in `scripture_study.sqlite3`
+  outside the repository. Keep Scripture history across years; the Statistics
+  annual reset only affects derived Statistics summaries.
+
 ## Local storage and recovery
 
 ### Location and ownership
@@ -201,7 +236,7 @@ Use the stable per-user LifeDashboard directory outside the repository:
 | Linux | Absolute `$XDG_DATA_HOME/LifeDashboard`; otherwise `~/.local/share/LifeDashboard` |
 
 - Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker
-  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; global UI preferences own `settings.sqlite3`.
+  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; global UI preferences own `settings.sqlite3`.
   Dashboard reads these owners and has no separate database. Paths do not depend on branch, checkout, or virtual environment.
 - Each data tab's Database location button displays its file path only. No
   folder-opening action or global/sidebar location button is provided.
@@ -220,6 +255,7 @@ Each file has its own `PRAGMA user_version`.
 | Habits 3 | `habit_definitions`: identity, name, configuration, creation date, classification/order, revisions/timestamps. `habit_daily_logs`: raw focus/break counters and stored Scripture check-in field. `habit_logs`: dated amounts and recorded metadata. `habit_targets`: effective dates/types/targets/units. `legacy_habit_metadata`: retained recovery names/flags. |
 | Macro Tracker 1 | `macro_foods`: reusable foods and serving nutrients. `macro_entries`: dated serving amounts and nutrient snapshots. `macro_goals`: effective-dated daily thresholds. `macro_habit_links`: stable IDs for the existing three Habits goals. |
 | Statistics 1 | `statistics_state`: current calendar year/calculation date. `habit_statistics`: per-habit period dates, completion counts/percentages, and numeric averages grouped by unit. Derived only; original records stay in Habits. |
+| Scripture Study 1 | `scripture_verses`: verified offline text and references. `scripture_progress`: next ordinal, reading cycle, revision. `scripture_entries`: session ID, verse/cycle, start/end timestamps, start-date habit credit, 600-second duration, notes, linked habit ID. |
 | Settings 1 | `preferences`: JSON values for tab order, hidden tabs, and Dashboard widget order/visibility. |
 
 Enforce foreign keys. Calendar children refer to stable event IDs; recurring
@@ -229,7 +265,8 @@ deletion removes its history only after confirmation.
 Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
 [Habits schema](../src/life_dashboard/habit_schema.py),
 [Habits storage](../src/life_dashboard/habit_store.py), and
-[preferences](../src/life_dashboard/preferences.py).
+[preferences](../src/life_dashboard/preferences.py), and
+[Scripture storage](../src/life_dashboard/scripture_store.py).
 
 ### Compatibility and migrations
 
@@ -255,11 +292,11 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
 ### Full backup and restore
 
 - Keep Backup/restore accessible in the sidebar. Create one `.ldbackup` ZIP
-  archive covering Calendar, Habits, Macro Tracker, Statistics, and settings/preferences.
+  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, and settings/preferences.
 - Pause writers for coherent SQLite snapshots. Include a manifest, SHA-256
   checksums, and record fingerprints; verify before replacing a selected backup.
-- Use full-backup archive format 3 for all five databases. Accept earlier
-  format 1 (three files) and format 2 (four files), initialize missing owners in
+- Use full-backup archive format 4 for all six databases. Accept earlier
+  formats 1 (three files), 2 (four files), and 3 (five files); initialize missing owners in
   isolated staging, and rebuild derived Statistics after reopening. Preserve
   resumable restores started by older versions.
 - Validate complete archive contents, supported owner schemas, records,

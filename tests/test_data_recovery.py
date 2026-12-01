@@ -1,6 +1,6 @@
 """Full backups are verified before replacement and recover interrupted installs."""
 from contextlib import closing
-from datetime import date,timedelta
+from datetime import date,datetime,timedelta
 import json
 from pathlib import Path
 import sqlite3
@@ -14,12 +14,14 @@ from life_dashboard.habit_store import HabitStore
 from life_dashboard.macro_store import MacroStore
 from life_dashboard.macro_service import MacroService
 from life_dashboard.preferences import Preferences
+from life_dashboard.scripture_store import ScriptureStore
+from life_dashboard.scripture_service import ScriptureService
 from life_dashboard.statistics_store import StatisticsStore
 from life_dashboard.statistics_service import StatisticsService
 from life_dashboard.state import OccurrenceOverride
 from life_dashboard.storage_migration import fingerprint
 from life_dashboard.data_recovery import create_backup,restore_backup,validate_archive,file_hash,DATABASES
-from life_dashboard.data_recovery import LEGACY_DATABASES,PRE_STATISTICS_DATABASES
+from life_dashboard.data_recovery import LEGACY_DATABASES,PRE_STATISTICS_DATABASES,PRE_SCRIPTURE_DATABASES
 
 
 class RecoveryTests(unittest.TestCase):
@@ -37,6 +39,12 @@ class RecoveryTests(unittest.TestCase):
         self.prefs.save_hidden_tabs(['Calendar'])
         self.prefs.save_dashboard_layout([{'id':'schedule','visible':False},{'id':'study','visible':True}])
         self.archive=self.root/'saved.ldbackup'
+        ticks=[0.0];started=datetime.now().astimezone()
+        scripture_service=ScriptureService(self.scripture,self.hab,clock=lambda:ticks[0],wall=lambda:ticks[0],now=lambda:started+timedelta(seconds=ticks[0]))
+        session=scripture_service.start()
+        for _ in range(600):
+            ticks[0]+=1;scripture_service.poll(session)
+        scripture_service.complete(session,'A reflection retained by full backup.')
         StatisticsService(self.statistics,self.hab).refresh()
         self.expected=self.snapshot()
         create_backup(self.root,self.archive)
@@ -45,7 +53,8 @@ class RecoveryTests(unittest.TestCase):
         self.cal=CalendarStore(self.root/'calendar.sqlite3');self.hab=HabitStore(self.root/'habits.sqlite3');self.prefs=Preferences(self.root/'settings.sqlite3')
         self.macro=MacroStore(self.root/'macro_tracker.sqlite3');self.service=MacroService(self.macro,self.hab)
         self.statistics=StatisticsStore(self.root/'statistics.sqlite3')
-        self.opened.extend((self.cal,self.hab,self.prefs,self.macro,self.statistics))
+        self.scripture=ScriptureStore(self.root/'scripture_study.sqlite3')
+        self.opened.extend((self.cal,self.hab,self.prefs,self.macro,self.statistics,self.scripture))
 
     def close_stores(self):
         for s in self.opened:s.close()
@@ -74,6 +83,8 @@ class RecoveryTests(unittest.TestCase):
         h=next(h for h in self.hab.list_habits() if h.name=='Precise')
         self.assertEqual(self.hab.habit_value(h,self.day),8.987654321)
         self.assertEqual(self.hab.target_for_day(h,self.day)['goal'],8.123456789)
+        self.assertEqual(self.scripture.history(1)[0]['notes'],'A reflection retained by full backup.')
+        self.assertEqual(self.scripture.progress()['next_ordinal'],2)
 
     def test_corrupt_archive_never_touches_current_data_or_closes_stores(self):
         invalid=self.root/'bad.ldbackup';invalid.write_bytes(b'not a backup')
@@ -172,7 +183,7 @@ class RecoveryTests(unittest.TestCase):
                 self.assertTrue((Path(verify)/'macro_tracker.sqlite3').is_file())
             restore_backup(legacy,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker','Statistics'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study'])
             self.assertEqual(len(self.macro.list_foods()),35)
 
     def test_previous_four_database_backup_restores_with_statistics_initialized(self):
@@ -195,7 +206,7 @@ class RecoveryTests(unittest.TestCase):
                     store.validate()
             restore_backup(archive,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics','Scripture Study'])
             StatisticsService(self.statistics,self.hab).refresh()
             self.assertTrue(self.statistics.summaries('up_to_date',self.day.replace(month=1,day=1)))
             self.assertEqual(self.hab.get_day(self.day).credited,60)
@@ -211,6 +222,43 @@ class RecoveryTests(unittest.TestCase):
             before=self.snapshot()
             with self.assertRaisesRegex(StoreError,'calendar year'):
                 restore_backup(invalid,self.root,self.close_stores)
+            self.assertEqual(self.snapshot(),before)
+
+    def test_previous_five_database_backup_initializes_scripture_without_losing_other_owners(self):
+        with TemporaryDirectory() as workdir:
+            work=Path(workdir);files={}
+            for name in PRE_SCRIPTURE_DATABASES:
+                files[name]=work/name
+                with closing(sqlite3.connect(self.root/name)) as source,closing(sqlite3.connect(files[name])) as target:
+                    source.backup(target)
+            with closing(sqlite3.connect(files['settings.sqlite3'],isolation_level=None)) as connection:
+                connection.execute("INSERT INTO preferences VALUES('tab_order',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(['Dashboard','Statistics','Habits','Calendar','Macro Tracker']),))
+            info={name:{'sha256':file_hash(path),'records':fingerprint(path)} for name,path in files.items()}
+            old=work/'five-files.ldbackup'
+            with ZipFile(old,'w',ZIP_DEFLATED) as bundle:
+                bundle.writestr('manifest.json',json.dumps({'application':'LifeDashboard','format':3,'files':info}))
+                for name,path in files.items():bundle.write(path,name)
+            safety=restore_backup(old,self.root,self.close_stores)
+            self.open_stores()
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study'])
+            self.assertEqual(self.scripture.history(1),[])
+            self.assertEqual(self.scripture.progress()['next_ordinal'],1)
+            self.assertEqual(self.hab.get_day(self.day).credited,60)
+            with TemporaryDirectory() as verify:
+                validate_archive(safety,verify)
+                with closing(ScriptureStore(Path(verify)/'scripture_study.sqlite3')) as store:
+                    self.assertEqual(store.history(1)[0]['notes'],'A reflection retained by full backup.')
+
+    def test_modified_scripture_source_is_rejected_before_restore(self):
+        with TemporaryDirectory() as workdir:
+            work=Path(workdir);manifest=validate_archive(self.archive,work)
+            path=work/'scripture_study.sqlite3'
+            with closing(sqlite3.connect(path,isolation_level=None)) as connection:
+                connection.execute("UPDATE scripture_verses SET text='Incorrect verse' WHERE ordinal=1")
+            manifest['files']['scripture_study.sqlite3']={'sha256':file_hash(path),'records':fingerprint(path)}
+            invalid=self.root/'wrong-verses.ldbackup';self.rebuild_archive(invalid,work,manifest)
+            before=self.snapshot()
+            with self.assertRaisesRegex(StoreError,'verified source catalog'):restore_backup(invalid,self.root,self.close_stores)
             self.assertEqual(self.snapshot(),before)
 
 

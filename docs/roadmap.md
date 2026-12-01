@@ -1,7 +1,7 @@
 # Roadmap
 
-This roadmap tracks the `feature/statistics` prototype: Dashboard, Calendar,
-Habits, Macro Tracker, and Statistics. It records implemented milestones and the next review.
+This roadmap tracks the `feature/scripture-study` prototype: Dashboard, Calendar,
+Habits, Macro Tracker, Statistics, and Scripture Study. It records implemented milestones and the next review.
 Detailed behavior is in [requirements](requirements.md); setup and manual
 review steps are in [README](../README.md).
 
@@ -75,17 +75,33 @@ review steps are in [README](../README.md).
 - [x] Five-database backups, validation of Statistics contents, and support for
   earlier three-/four-file backups and interrupted restores.
 
+## Implemented Scripture Study
+
+- [x] Scripture Study tab and matching heading; preserved saved sidebar settings.
+- [x] Offline PDF-derived catalog with 6,604 verses, complete references/order,
+  source checksum/page provenance, and a reproducible developer extraction tool.
+- [x] Verse/ten-minute timer/notes window; blank restart on interruption and
+  no progress advance or habit completion for unfinished sessions.
+- [x] Automatic atomic reflection save, start-date habit credit across midnight,
+  one-verse advancement, safe Retry, and duplicate-callback protection.
+- [x] Single active session across app instances; sleep/prolonged gaps interrupt.
+- [x] Book/chapter/verse history navigation; retained entries over multiple
+  reading cycles and wraparound at the end of the book.
+- [x] General Conference Talk displays Coming Soon.
+- [x] Separate persistent Scripture database, six-database backups, validation,
+  and restoration compatibility with previous three-/four-/five-file archives.
+
 ## Implemented storage and recovery
 
 - [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 3,
-  Macro Tracker schema 1, Statistics schema 1, and application preferences schema 1.
+  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, and application preferences schema 1.
 - [x] Immediate transactional saves, revision conflict checks, and retained
   precision, identifiers, timestamps, and history.
 - [x] Backed-up, verified compatibility migrations, including separate-file
   migration and effective target history. Recover older saved definitions
   without silently discarding their logs.
 - [x] One validated full-backup/restore flow covering Calendar, Habits, Macro
-  Tracker, Statistics, and settings/preferences, with pre-restore safety backups and startup recovery of
+  Tracker, Statistics, Scripture Study, and settings/preferences, with pre-restore safety backups and startup recovery of
   interrupted installations.
 - [x] Automated checks for Calendar behavior, study accounting, habit history,
   layout persistence, migration/rollback, backup validation, interrupted

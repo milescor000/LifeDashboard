@@ -1,9 +1,9 @@
 # LifeDashboard
 
 LifeDashboard is a local desktop app built with Python, PySide6, and Qt Widgets.
-The `feature/statistics` prototype has five tabs: **Dashboard**, **Calendar**,
-**Habits**, **Macro Tracker**, and **Statistics**. It saves calendar entries, habit history, food
-logs, saved foods, goals, derived Statistics summaries, and interface preferences locally.
+The `feature/scripture-study` prototype has six tabs: **Dashboard**, **Calendar**,
+**Habits**, **Macro Tracker**, **Statistics**, and **Scripture Study**. It saves calendar entries, habit history, food
+logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, and interface preferences locally.
 The interface uses a black background, white text, green accents, and monospaced
 text.
 
@@ -27,7 +27,7 @@ If the environment already exists, reuse it and run the last two commands.
 After replacing or moving the source folder, repeat the install command from
 that folder. Keep the application-data directory described below.
 
-For this prototype, download the ZIP from `feature/statistics`, extract it
+For this prototype, download the ZIP from `feature/scripture-study`, extract it
 to a new folder, and run the install command from the folder containing
 `pyproject.toml`. An editable installation points to that specific folder;
 downloading a different ZIP alone does not change which copy Python runs.
@@ -146,6 +146,32 @@ Calendar data file.
   or reopening. On January 1 (or the next launch), only derived Statistics
   summaries reset. Original habit history and all other tab data remain intact.
 
+### Scripture Study
+
+- **Book of Mormon Verse** opens the next verse in a study window with a real
+  ten-minute countdown and one notes box. The first session starts at 1 Nephi
+  1:1. The complete PDF-derived catalog (6,604 verses, 239 chapters, 15 books)
+  ships with the app and works offline; no PDF extraction tools are needed to run.
+- At ten minutes, the app saves one reflection, completes the existing Scripture
+  Study habit, advances one verse, and closes the window. The habit receives the
+  local date the window opened, including sessions that finish after midnight.
+- Closing early discards the unfinished text. Starting again opens the same
+  verse with blank notes and a fresh ten-minute timer. Sleep, suspension, or a
+  prolonged interruption also ends the incomplete session; keep the app running
+  and the computer awake during study. Only one session can run across instances.
+- Save errors keep the window/text available with a Retry button. Notes, habit
+  completion, and reading progress commit together. A failed save cannot advance.
+- Browse by book/chapter/verse to review verse text and all completed reflections.
+  Browsing does not change the next study verse. After Moroni 10:34, reading
+  restarts at 1 Nephi 1:1 with earlier reflections preserved.
+- General Conference Talk displays **Coming Soon**. Focus/break logging remains
+  manual; the new countdown belongs only to Scripture Study.
+- The existing Scripture Study habit is linked by identity, preserving renames.
+  It must use Done / not done. If deleted, add a Done / not done habit named
+  Scripture Study in Habits; the tab will link it without creating duplicates.
+- Reading progress and completed notes use `scripture_study.sqlite3` in the same
+  application-data directory as other tabs. They are retained across years.
+
 ### Sidebar and saved preferences
 
 Dashboard stays visible and first. Drag visible tabs below it to reorder.
@@ -166,9 +192,10 @@ section. Tab visibility/order and Dashboard layout survive restart.
 | `habits.sqlite3` | Habit definitions, logs, groups/order, and effective targets | 3 |
 | `macro_tracker.sqlite3` | Saved foods, daily entries, goals, and existing habit links | 1 |
 | `statistics.sqlite3` | Derived habit summaries for the current calendar year | 1 |
+| `scripture_study.sqlite3` | Verified verses, completed reflections, and reading progress | 1 |
 | `settings.sqlite3` | Tab visibility/order and Dashboard layout | 1 |
 
-Calendar, Habits, Macro Tracker, and Statistics each have a **Database path** button that
+Calendar, Habits, Macro Tracker, Statistics, and Scripture Study each have a **Database path** button that
 displays only its file path. Dashboard reads the databases and has no separate database.
 Print all locations without opening or creating files:
 
@@ -186,7 +213,7 @@ for schemas and compatibility details.
 
 Use **Backup/restore** in the sidebar:
 
-1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, and settings/preferences. The completed archive is verified before it replaces
+1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, and settings/preferences. The completed archive is verified before it replaces
    an existing selected backup file.
 2. **Restore full backup…** validates the selected archive and asks for
    confirmation. Close other LifeDashboard instances first. The app creates a
@@ -221,8 +248,20 @@ and switch all four periods; select an earlier week/month this year. Confirm the
 food-name column is widest in Macro Tracker, then restart to check saved data.
 The automated checks simulate the annual reset using disposable databases.
 
-Full backups now include five databases (archive format 3). Older three- and
-four-database backups remain supported; missing derived Statistics are rebuilt.
+Full backups include six databases (archive format 4). Older three-, four-, and
+five-database backups remain supported; missing owners are initialized in staging.
+Restoring an older backup replaces all current tab data, including any Scripture
+notes absent from that backup, after making a full safety backup of current data.
+
+For Scripture Study testing, start a verse and close early after typing; reopen
+and confirm the same verse, blank text, and 10:00 countdown. Complete a full
+session, check the Habits checkmark and saved reflection, then restart the app
+and confirm the next verse. Browse a different verse without changing progress.
+
+The source PDF is [resources/Book of Mormon.pdf](resources/Book%20of%20Mormon.pdf).
+Catalog provenance and developer rebuild steps are in [resources/README.md](resources/README.md).
+Timer/interrupt/midnight and save-failure tests use injected clocks and temporary
+databases; the production timer always requires the full 600 seconds.
 
 See [requirements](docs/requirements.md), [decisions](docs/decisions.md), and
 [roadmap](docs/roadmap.md) for the current behavior, implementation choices, and

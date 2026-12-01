@@ -1,7 +1,7 @@
 # Project Decisions
 
-Implemented choices for the Dashboard, Calendar, Habits, Macro Tracker, and Statistics app
-on `feature/statistics`.
+Implemented choices for the Dashboard, Calendar, Habits, Macro Tracker, Statistics, and Scripture Study app
+on `feature/scripture-study`.
 [Requirements](requirements.md) describe the current behavior; [README](../README.md)
 contains launch and usage instructions.
 
@@ -11,7 +11,7 @@ contains launch and usage instructions.
 |---|---|
 | Platform | Local desktop application using Python 3.10+, PySide6, and Qt Widgets |
 | Appearance | Black background, white text, green accents, readable monospaced styling, and concise labels |
-| Tab headings | Exactly Dashboard, Calendar, Habits, Macro Tracker, and Statistics, matching their sidebar labels |
+| Tab headings | Exactly Dashboard, Calendar, Habits, Macro Tracker, Statistics, and Scripture Study, matching their sidebar labels |
 | Sidebar | Dashboard remains visible and first; other tabs can be hidden and drag-reordered; Manage tabs remains accessible |
 | Dashboard header | Local date and live 12-hour AM/PM clock, independent of widget visibility |
 | Dashboard widgets | Combined Study Time and Week calendar; Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
@@ -63,16 +63,16 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
+| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
 | Location | Stable per-user LifeDashboard application-data directory outside the repository, independent of branch, source folder, and virtual environment |
-| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, settings 1 |
+| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, settings 1 |
 | Save behavior | Commit successful edits immediately; preserve unrelated records, timestamps, IDs, and numeric precision; guard study increments/corrections atomically |
 | Conflicts | Revisions reject stale calendar/definition edits; errors never substitute empty data or claim a failed write succeeded |
 | Database-location controls | Per-data-tab button displays only its file path; CLI prints all paths; no global location button |
 | Compatibility | Backed-up, verified migrations retain older records and recorded habit outcomes; unknown/newer/incomplete formats are refused |
 | Habits upgrade | Seed missing target history for schema 1 only; preserve schema 2 timelines. Explicit target-column lists support both fresh and altered files; verify original records and integrity before committing |
 | Recovered definitions | Preserve formerly archived habits and history; resolve duplicate recovered names while retaining original metadata; keep over-limit recovered collections and block adding until below 20 |
-| Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, Statistics, settings/preferences, checksums, and record fingerprints; archive format 3 includes five files; older three-/four-file archives initialize missing owners without discarding source data |
+| Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, Statistics, Scripture Study, settings/preferences, checksums, and record fingerprints; archive format 4 includes six files; older three-/four-/five-file archives initialize missing owners without discarding source data |
 | Restore | Validate before confirmation/replacement, create a full current-data safety backup, stage verified files, close handles, install and verify, then reload the app |
 | Interrupted work | Durable split/restore manifests allow startup recovery before normal access; changed/ambiguous files are refused rather than overwritten |
 | Privacy | Populated databases, sidecars, backup archives, and recovery state stay outside Git; verification uses temporary databases |
@@ -102,3 +102,19 @@ contains launch and usage instructions.
 | Storage | Separate `statistics.sqlite3`, schema 1; save derived period summaries and calculation year/date; refresh on source changes and restart |
 | Retention | On January 1 or next launch, replace the prior year's summaries and reclaim pages; retain original Habits history and all other tab data |
 | UI fixes | Failed and missed habit cells share a red outlined box/X; food-name column stretches while numeric food columns fit contents |
+
+## Scripture Study
+
+| Area | Decision |
+|---|---|
+| Scope | Book of Mormon Verse is implemented; General Conference Talk is a Coming Soon label |
+| Source | Repository PDF; bundled validated catalog of 6,604 verses / 239 chapters / 15 books, including source pages and PDF checksum; PDF parsing is a developer-only build step |
+| Reading sequence | First verse initially; advance after successful completion only; wrap after the final verse and increment the reading cycle |
+| Timer | Full 600 seconds using monotonic time and heartbeat checks; sleep/prolonged gaps interrupt rather than finish; one active session across instances |
+| Notes | One plain-text entry per completed session; preserve earlier entries on later reading cycles; group history by verse |
+| Restart | Same verse, blank notes, new ten-minute timer; unfinished text is discarded |
+| Habit credit | Existing Scripture Study check-in, linked by ID; completion applies to the local date the window opened, including after midnight |
+| Missing/changed habit | Preserve history/renames; explain how to restore a missing check-in or correct its type rather than creating duplicate definitions |
+| Atomic save | Attached SQLite transaction saves reflection, Habits record, and reading progress together; retries are idempotent; retain text on failure |
+| History navigation | Book/chapter/verse selectors show all completed reflections; browsing does not change the next study verse |
+| Ownership | `scripture_study.sqlite3`, schema 1; retain completed reflections and progress across years and include them in full backups |
