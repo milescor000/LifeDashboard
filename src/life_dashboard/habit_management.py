@@ -485,7 +485,7 @@ class MonthlyHabitsPanel(QWidget):
                              if 'recorded_goal' in record else target)
                     met = goal_met(value,applied) if record else False
                     failed_check = bool(record) and applied['kind'] == 'check'
-                    status = 'met' if met else 'missed' if failed_check or day < date.today() else 'pending'
+                    status = 'met' if met else 'missed' if failed_check or not editable else 'pending'
                     counts[status] += 1
                     symbol = '✓' if met else '×' if status == 'missed' else '○'
                     shown = measurement(value/60 if habit.id=='study' else value)
@@ -516,7 +516,7 @@ class MonthlyHabitsPanel(QWidget):
         self.fit_grid()
         QTimer.singleShot(0,self.fit_grid)
         self.reset_scroll = False
-        self.summary.setText(f"Completed: {measurement(counts['met'])}   Missed scheduled days: {measurement(counts['missed'])}   Pending today: {measurement(counts['pending'])}")
+        self.summary.setText(f"Completed: {measurement(counts['met'])}   Failed / missed: {measurement(counts['missed'])}   Pending editable days: {measurement(counts['pending'])}")
         self.missed_count = counts['missed']
         self.update_actions()
         for dialog in self.study_dialogs:

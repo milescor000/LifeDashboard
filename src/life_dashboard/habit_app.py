@@ -21,6 +21,9 @@ from .macro_tracker import MacroTrackerPanel
 from .statistics_store import StatisticsStore
 from .statistics_service import StatisticsService
 from .statistics import StatisticsPanel
+from .scripture_store import ScriptureStore
+from .scripture_service import ScriptureService
+from .scripture_study import ScriptureStudyPanel
 from .preferences import Preferences, TAB_IDS, WIDGET_NAMES
 from .layout_controls import ArrangeWidgets, ManageTabs
 from .navigation import TabList
@@ -83,7 +86,7 @@ class DashboardScheduleHost:
 class HabitWindow(QMainWindow):
     errors = ERRORS
 
-    def __init__(self, store, calendar_store=None, preferences=None, macro_store=None, macro_service=None, statistics_store=None):
+    def __init__(self, store, calendar_store=None, preferences=None, macro_store=None, macro_service=None, statistics_store=None, scripture_store=None):
         super().__init__()
         self.store = store
         self.closing = False
@@ -97,6 +100,9 @@ class HabitWindow(QMainWindow):
         self.owns_statistics = statistics_store is None
         self.statistics_store = statistics_store or StatisticsStore(store.path.with_name('statistics.sqlite3'))
         self.statistics_service = StatisticsService(self.statistics_store,store)
+        self.owns_scripture=scripture_store is None
+        self.scripture_store=scripture_store or ScriptureStore(store.path.with_name('scripture_study.sqlite3'))
+        self.scripture_service=ScriptureService(self.scripture_store,store)
         self.today = date.today()
         self.today_log = store.get_day(self.today)
         self.week_index = 0
@@ -126,7 +132,7 @@ class HabitWindow(QMainWindow):
         sidebar.addWidget(button('Backup/restore',self.open_recovery))
         side = QWidget()
         side.setLayout(sidebar)
-        side.setFixedWidth(170)
+        side.setFixedWidth(190)
         outer.addWidget(side)
         outer.addWidget(self.pages, 1)
         self.build_dashboard()
@@ -140,6 +146,8 @@ class HabitWindow(QMainWindow):
         self.pages.addWidget(self.macro_tracker)
         self.statistics=StatisticsPanel(self)
         self.pages.addWidget(self.statistics)
+        self.scripture=ScriptureStudyPanel(self)
+        self.pages.addWidget(self.scripture)
         self.calendar.data_changed.connect(self.calendar_updated)
         self.calendar.timer.timeout.connect(self.check_day)
         self.clock_timer=QTimer(self)
@@ -264,6 +272,8 @@ class HabitWindow(QMainWindow):
                 self.macro_tracker.refresh()
             elif index == 4:
                 self.statistics.refresh()
+            elif index == 5:
+                self.scripture.refresh()
         except ERRORS as exc:
             self.show_error(exc)
 
@@ -337,6 +347,7 @@ class HabitWindow(QMainWindow):
         self.habits.refresh()
         self.macro_tracker.refresh()
         self.statistics.refresh()
+        self.scripture.refresh()
         self.refresh_dashboard()
 
     def check_day(self):
@@ -346,6 +357,7 @@ class HabitWindow(QMainWindow):
                 self.week_index = 0
             self.today = today
             self.habits.follow_month(today)
+            self.macro_tracker.follow_day(today)
             try:
                 self.refresh_all()
             except ERRORS as exc:
@@ -353,6 +365,9 @@ class HabitWindow(QMainWindow):
 
     def closeEvent(self, event):
         self.closing = True
+        if self.scripture.dialog is not None:
+            self.scripture.dialog.reject()
+        self.scripture_service.cancel()
         self.calendar.timer.stop()
         self.clock_timer.stop()
         for dialog in list(self.habits.study_dialogs):
@@ -366,11 +381,13 @@ class HabitWindow(QMainWindow):
             self.macro_store.close()
         if self.owns_statistics:
             self.statistics_store.close()
+        if self.owns_scripture:
+            self.scripture_store.close()
         super().closeEvent(event)
 
 
 def main():
-    parser = argparse.ArgumentParser(description='LifeDashboard Dashboard / Calendar / Habits / Macro Tracker / Statistics prototype')
+    parser = argparse.ArgumentParser(description='LifeDashboard desktop prototype including Scripture Study')
     parser.add_argument('--print-db-path', action='store_true', help='Print tab database paths without opening them')
     args = parser.parse_args()
     if args.print_db_path:
@@ -379,6 +396,7 @@ def main():
         print(f"Settings: {database_path().with_name('settings.sqlite3')}")
         print(f"Macro Tracker: {database_path().with_name('macro_tracker.sqlite3')}")
         print(f"Statistics: {database_path().with_name('statistics.sqlite3')}")
+        print(f"Scripture Study: {database_path().with_name('scripture_study.sqlite3')}")
         return 0
     app = QApplication(sys.argv)
     app.setApplicationName('LifeDashboard')
@@ -387,7 +405,7 @@ def main():
     font = QFont('monospace', 11)
     font.setStyleHint(QFont.StyleHint.Monospace)
     app.setFont(font)
-    store = calendar_store = preferences = macro_store = statistics_store = None
+    store = calendar_store = preferences = macro_store = statistics_store = scripture_store = None
     opening = f'Calendar: {database_path()}'
     try:
         calendar_store = CalendarStore()
@@ -401,10 +419,12 @@ def main():
         macro_service=MacroService(macro_store,store)
         opening = f"Statistics: {database_path().with_name('statistics.sqlite3')}"
         statistics_store=StatisticsStore()
+        opening = f"Scripture Study: {database_path().with_name('scripture_study.sqlite3')}"
+        scripture_store=ScriptureStore()
         opening = f'Data directory: {database_path().parent}'
-        window = HabitWindow(store,calendar_store,preferences,macro_store,macro_service,statistics_store)
+        window = HabitWindow(store,calendar_store,preferences,macro_store,macro_service,statistics_store,scripture_store)
     except ERRORS as exc:
-        for opened in (store,calendar_store,preferences,macro_store,statistics_store):
+        for opened in (store,calendar_store,preferences,macro_store,statistics_store,scripture_store):
             if opened is not None:
                 opened.close()
         QMessageBox.critical(None, 'Could not open LifeDashboard', f'{exc}\n\n{opening}\nThe existing databases have not been reset.')
@@ -413,7 +433,7 @@ def main():
         window.show()
         return app.exec()
     finally:
-        for opened in (window.store,window.calendar_store,window.preferences,window.macro_store,window.statistics_store):
+        for opened in (window.store,window.calendar_store,window.preferences,window.macro_store,window.statistics_store,window.scripture_store):
             opened.close()
 
 

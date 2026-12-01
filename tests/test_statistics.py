@@ -42,7 +42,7 @@ class StatisticsTests(unittest.TestCase):
     def summary(self,habit,period='week'):
         return self.statistics.summaries(period,period_start(self.today,period))[habit.id]
 
-    def test_completion_and_average_include_failed_and_missing_days_not_precreation(self):
+    def test_completion_tracks_all_days_but_averages_only_nonzero_values(self):
         sleep=self.habit('Sleep');check=self.habit('Read','check',1,'')
         self.log(sleep,date(2026,1,4),8);self.log(sleep,date(2026,1,5),12)
         self.log(check,date(2026,1,4),1);self.log(check,date(2026,1,5),0)
@@ -52,7 +52,8 @@ class StatisticsTests(unittest.TestCase):
         row=self.summary(sleep)
         self.assertEqual((row['completed'],row['tracked']),(2,3))
         self.assertAlmostEqual(row['completion_percent'],200/3)
-        self.assertAlmostEqual(row['numeric_averages'][0]['average'],20/3)
+        self.assertAlmostEqual(row['numeric_averages'][0]['average'],10)
+        self.assertEqual(row['numeric_averages'][0]['days'],2)
         self.assertEqual(self.summary(check)['numeric_averages'],[])
         self.assertEqual(self.summary(check)['completed'],1)
         self.assertEqual(self.summary(later)['tracked'],2)
@@ -64,6 +65,7 @@ class StatisticsTests(unittest.TestCase):
         self.log(sugar,date(2026,1,4),0)
         self.service.refresh(self.today)
         self.assertEqual((self.summary(sugar)['completed'],self.summary(sugar)['tracked']),(1,3))
+        self.assertEqual(self.summary(sugar)['numeric_averages'],[])
 
     def test_snapshot_targets_and_incompatible_units_keep_their_meaning(self):
         habit=self.habit('Practice')
@@ -72,7 +74,7 @@ class StatisticsTests(unittest.TestCase):
         self.service.refresh(self.today)
         row=self.summary(habit)
         self.assertEqual(row['completed'],2)
-        self.assertEqual(row['numeric_averages'],[{'unit':'hours','days':2,'average':3.5},{'unit':'pages','days':1,'average':20}])
+        self.assertEqual(row['numeric_averages'],[{'unit':'hours','days':1,'average':7},{'unit':'pages','days':1,'average':20}])
 
     def test_study_uses_focus_plus_logged_breaks_in_hours(self):
         self.habits.connection.execute("UPDATE habit_definitions SET created_on='2026-01-06' WHERE id='study'")
@@ -128,6 +130,24 @@ class StatisticsTests(unittest.TestCase):
         self.habits.delete_habit(habit);self.service.refresh(self.today)
         self.assertNotIn(habit.id,self.statistics.summaries('week',period_start(self.today,'week')))
 
+    def test_period_averages_exclude_other_periods_and_zero_without_mutating_logs(self):
+        self.today=date(2026,3,10)
+        habit=self.habit('Period values',goal=10,created=date(2026,1,1))
+        for day,value in ((date(2026,1,20),10),(date(2026,2,20),20),
+                          (date(2026,3,1),30),(date(2026,3,8),40),
+                          (date(2026,3,9),0),(date(2026,3,10),60)):
+            self.log(habit,day,value)
+        before=fingerprint(self.habits.path)
+        self.service.refresh(self.today)
+        self.assertEqual(self.summary(habit,'week')['numeric_averages'][0]['average'],50)
+        self.assertAlmostEqual(self.summary(habit,'month')['numeric_averages'][0]['average'],130/3)
+        for period in ('year','up_to_date'):
+            self.assertEqual(self.summary(habit,period)['numeric_averages'][0]['average'],32)
+        self.assertEqual((self.summary(habit,'week')['completed'],self.summary(habit,'week')['tracked']),(2,3))
+        self.assertEqual(fingerprint(self.habits.path),before)
+        self.statistics.close();self.statistics=StatisticsStore(self.root/'statistics.sqlite3')
+        self.assertEqual(self.summary(habit,'week')['numeric_averages'][0]['average'],50)
+
 
 class StatisticsUITests(unittest.TestCase):
     @classmethod
@@ -146,7 +166,8 @@ class StatisticsUITests(unittest.TestCase):
 
     def test_failed_today_and_missed_day_show_matching_red_boxes_and_x(self):
         today=date.today();yesterday=today-timedelta(days=1)
-        self.store.connection.execute("UPDATE habit_definitions SET created_on=? WHERE id='scripture'",(yesterday.isoformat(),))
+        locked=today-timedelta(days=2)
+        self.store.connection.execute("UPDATE habit_definitions SET created_on=? WHERE id='scripture'",(locked.isoformat(),))
         self.window.navigate(2);panel=self.window.habits
         row=next(i for i,h in enumerate(panel.habits) if h.id=='scripture')
         panel.cell_clicked(row,today.day-1)
@@ -160,9 +181,12 @@ class StatisticsUITests(unittest.TestCase):
         study_row=next(i for i,h in enumerate(panel.habits) if h.id=='study')
         self.assertIn('○',panel.grid.item(study_row,today.day-1).text())
         if yesterday.month==today.month:
-            missed=panel.grid.item(row,yesterday.day-1)
-            self.assertEqual(missed.text(),failed.text())
-            self.assertEqual(missed.foreground().color(),failed.foreground().color())
+            self.assertEqual(panel.grid.item(row,yesterday.day-1).text(),'○')
+        panel.anchor=locked.replace(day=1);panel.refresh()
+        missed=panel.grid.item(row,locked.day-1)
+        self.assertEqual(missed.text(),'×')
+        self.assertEqual(missed.foreground().color().name(),'#ff5c67')
+        panel.current_month()
         panel.cell_clicked(row,today.day-1);menu=panel.active_check_menu
         next(action for action in menu.actions() if action.text()=='Completed').trigger();menu.close();self.app.processEvents()
         self.assertEqual(panel.grid.item(row,today.day-1).text(),'✓')
@@ -183,6 +207,30 @@ class StatisticsUITests(unittest.TestCase):
             self.assertIn('hours',panel.table.item(0,3).text())
         self.assertEqual(self.window.statistics_store.path.name,'statistics.sqlite3')
         self.assertTrue((self.root/'statistics.sqlite3').is_file())
+
+    def test_highest_lowest_and_ties_in_every_view(self):
+        today=date.today()
+        for index in range(4):
+            panel=self.window.statistics
+            panel.period.setCurrentIndex(index)
+            with patch.object(self.window.statistics_service,'refresh'):
+                original=self.window.statistics_store.summaries
+                for percentages in ((100,100,50,0,0),(25,25,25,25,25)):
+                    rows=original(panel.period.currentData(),period_start(today,panel.period.currentData()))
+                    for habit,value in zip(self.store.list_habits(),percentages):
+                        rows[habit.id]['completion_percent']=value
+                    with patch.object(self.window.statistics_store,'summaries',return_value=rows):
+                        panel.refresh()
+                    for row,value in enumerate(percentages):
+                        roles=panel.table.item(row,2).data(Qt.ItemDataRole.UserRole)
+                        self.assertEqual(roles,{'highest':value==max(percentages),'lowest':value==min(percentages)})
+                        if value in (max(percentages),min(percentages)):
+                            self.assertTrue(panel.table.item(row,2).font().bold())
+                    self.assertEqual(panel.table.horizontalHeaderItem(3).text(),panel.period.currentText()+' average')
+                rows=original(panel.period.currentData(),period_start(today,panel.period.currentData()))
+                for row in rows.values():row['completion_percent']=None
+                with patch.object(self.window.statistics_store,'summaries',return_value=rows):panel.refresh()
+                self.assertTrue(all(panel.table.item(row,2).data(Qt.ItemDataRole.UserRole) is None for row in range(panel.table.rowCount())))
 
 
 if __name__=='__main__':unittest.main()

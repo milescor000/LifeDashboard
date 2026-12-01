@@ -40,3 +40,4 @@ storage-split.json*
 *.ldbackup.*.tmp
 storage-restore.json*
 .data-recovery.lock
+.scripture-session.lock

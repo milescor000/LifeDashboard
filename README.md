@@ -1,9 +1,9 @@
 # LifeDashboard
 
 LifeDashboard is a local desktop app built with Python, PySide6, and Qt Widgets.
-The `feature/statistics` prototype has five tabs: **Dashboard**, **Calendar**,
-**Habits**, **Macro Tracker**, and **Statistics**. It saves calendar entries, habit history, food
-logs, saved foods, goals, derived Statistics summaries, and interface preferences locally.
+The `feature/scripture-study` prototype has six tabs: **Dashboard**, **Calendar**,
+**Habits**, **Macro Tracker**, **Statistics**, and **Scripture Study**. It saves calendar entries, habit history, food
+logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, and interface preferences locally.
 The interface uses a black background, white text, green accents, and monospaced
 text.
 
@@ -27,7 +27,7 @@ If the environment already exists, reuse it and run the last two commands.
 After replacing or moving the source folder, repeat the install command from
 that folder. Keep the application-data directory described below.
 
-For this prototype, download the ZIP from `feature/statistics`, extract it
+For this prototype, download the ZIP from `feature/scripture-study`, extract it
 to a new folder, and run the install command from the folder containing
 `pyproject.toml`. An editable installation points to that specific folder;
 downloading a different ZIP alone does not change which copy Python runs.
@@ -101,8 +101,9 @@ Calendar data file.
   Failed selection for today. Numeric cells accept an amount and show completion
   status.
 - Tracking starts on creation. Earlier cells are blank and disabled. Only today
-  and yesterday can be edited; older blank cells count as unfulfilled and future
-  cells remain unavailable until their date enters that window.
+  and yesterday can be edited. Incomplete cells stay pending during that window;
+  explicit Failed selections show immediately. Unfilled dates become failed
+  when locked (the day before yesterday or earlier). Future cells stay unavailable.
 - Click a Study Time cell to open the combined focus/break logger for that date.
   Its credited total comes from the same saved logs as Dashboard.
 - Add/Edit Habit controls name, type, numeric target/unit, and group. **Effective
@@ -122,6 +123,11 @@ Calendar data file.
   and add it to the day. Amounts scale calories, protein, and added sugar from
   each food's saved serving.
 - Food names use the widest column; nutrient columns size to their contents.
+- At local midnight, the page automatically switches to the new day and its
+  food list/totals. An unlogged new day is empty; previous logs remain saved and
+  yesterday stays editable.
+- Edits or deletion confirmations opened before midnight still target the
+  original entry's date when the page rolls over.
 - Edit or delete recent food entries. Older dates and future dates are locked.
 - **Manage foods…** lets you add, edit, and delete saved foods. The initial food
   database comes from the workbook's Macro Database sheet.
@@ -135,16 +141,54 @@ Calendar data file.
 
 - Choose Weekly, Monthly, Yearly, or Up to date. Weekly and Monthly let you
   choose a date to review another period in the current calendar year.
-- Each habit shows completed/tracked days, completion percentage, and its daily
-  numeric average. Study Time uses credited hours. Values display two decimals.
-- Counts start at habit creation and stop at today. Missing days are unfulfilled
-  and contribute zero to numeric averages; future dates are excluded. Different
-  numeric units are averaged separately. Historical recorded goals are retained.
+- Each habit shows completed/tracked days, completion percentage, and its
+  numeric average for the selected period, labeled Weekly average, Monthly
+  average, Yearly average, or Up to date average. Study Time uses credited hours.
+  Values display two decimals.
+- Averages use only nonzero logged numeric values within the selected period.
+  Zero/missing values are excluded from averages; no eligible values displays —.
+  Different historical units are averaged separately.
+- Existing Statistics summaries are recalculated from saved logs after the
+  update. Zero-valued records remain saved; no personal history is removed.
+- Completion percentages still count every tracked day from creation through
+  today, including dates with zero/missing values and pending editable days.
+  Late corrections update percentages; future dates are excluded.
+- Highest completion cells are green; lowest are red. Every tied habit is
+  highlighted. A split green/red cell means it is both highest and lowest.
+  Habits with no tracked days receive no ranking highlight.
 - Weeks run Sunday–Saturday; the week crossing January 1 starts at January 1.
   Yearly and Up to date both summarize January 1 through today.
 - Summaries save to `statistics.sqlite3` and refresh after habit/food corrections
   or reopening. On January 1 (or the next launch), only derived Statistics
   summaries reset. Original habit history and all other tab data remain intact.
+
+### Scripture Study
+
+- **Book of Mormon Verse** opens the next verse in a study window with a real
+  ten-minute countdown and one notes box. The first session starts at 1 Nephi
+  1:1. The complete PDF-derived catalog (6,604 verses, 239 chapters, 15 books)
+  ships with the app and works offline; no PDF extraction tools are needed to run.
+- At ten minutes, the app saves one reflection, completes the existing Scripture
+  Study habit, advances one verse, and closes the window. The habit receives the
+  local date the window opened, including sessions that finish after midnight.
+- Closing early discards the unfinished text. Starting again opens the same
+  verse with blank notes and a fresh ten-minute timer. Sleep, suspension, or a
+  prolonged interruption also ends the incomplete session; keep the app running
+  and the computer awake during study. Only one session can run across instances.
+- Save errors keep the window/text available with a Retry button. Notes, habit
+  completion, and reading progress commit together. A failed save cannot advance.
+- Choose a book/chapter/verse, then press **Display verse** to reveal the text
+  and saved reflections. Opening the tab or changing the selection keeps that
+  content hidden until Display is pressed. Browsing does not change progress.
+  The timed study window continues to show its verse immediately. After Moroni 10:34, reading
+  restarts at 1 Nephi 1:1 with earlier reflections preserved.
+- General Conference Talk displays **Coming Soon**. Focus/break logging remains
+  manual; the new countdown belongs only to Scripture Study.
+- The existing Scripture Study habit is linked by identity, preserving renames.
+  It must use Done / not done. If deleted, add a Done / not done habit named
+  Scripture Study in Habits; the tab will link it without creating duplicates.
+- Reading progress and completed notes use `scripture_study.sqlite3` in the same
+  application-data directory as other tabs. They are retained across years.
 
 ### Sidebar and saved preferences
 
@@ -166,9 +210,10 @@ section. Tab visibility/order and Dashboard layout survive restart.
 | `habits.sqlite3` | Habit definitions, logs, groups/order, and effective targets | 3 |
 | `macro_tracker.sqlite3` | Saved foods, daily entries, goals, and existing habit links | 1 |
 | `statistics.sqlite3` | Derived habit summaries for the current calendar year | 1 |
+| `scripture_study.sqlite3` | Verified verses, completed reflections, and reading progress | 1 |
 | `settings.sqlite3` | Tab visibility/order and Dashboard layout | 1 |
 
-Calendar, Habits, Macro Tracker, and Statistics each have a **Database path** button that
+Calendar, Habits, Macro Tracker, Statistics, and Scripture Study each have a **Database path** button that
 displays only its file path. Dashboard reads the databases and has no separate database.
 Print all locations without opening or creating files:
 
@@ -186,7 +231,7 @@ for schemas and compatibility details.
 
 Use **Backup/restore** in the sidebar:
 
-1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, and settings/preferences. The completed archive is verified before it replaces
+1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, and settings/preferences. The completed archive is verified before it replaces
    an existing selected backup file.
 2. **Restore full backup…** validates the selected archive and asks for
    confirmation. Close other LifeDashboard instances first. The app creates a
@@ -221,9 +266,29 @@ and switch all four periods; select an earlier week/month this year. Confirm the
 food-name column is widest in Macro Tracker, then restart to check saved data.
 The automated checks simulate the annual reset using disposable databases.
 
-Full backups now include five databases (archive format 3). Older three- and
-four-database backups remain supported; missing derived Statistics are rebuilt.
+Full backups include six databases (archive format 4). Older three-, four-, and
+five-database backups remain supported; missing owners are initialized in staging.
+Restoring an older backup replaces all current tab data, including any Scripture
+notes absent from that backup, after making a full safety backup of current data.
+
+For Scripture Study testing, start a verse and close early after typing; reopen
+and confirm the same verse, blank text, and 10:00 countdown. Complete a full
+session, check the Habits checkmark and saved reflection, then restart the app
+and confirm the next verse. Browse a different verse and press Display verse
+to see its text/history without changing progress.
+
+The source PDF is [resources/Book of Mormon.pdf](resources/Book%20of%20Mormon.pdf).
+Catalog provenance and developer rebuild steps are in [resources/README.md](resources/README.md).
+Timer/interrupt/midnight and save-failure tests use injected clocks and temporary
+databases; the production timer always requires the full 600 seconds.
 
 See [requirements](docs/requirements.md), [decisions](docs/decisions.md), and
 [roadmap](docs/roadmap.md) for the current behavior, implementation choices, and
 maintenance scope.
+
+To review the latest refinements, leave yesterday's habit blank and confirm it
+is pending, then inspect a locked blank day for its red X. Check the Statistics
+high/low highlights in every period, compare averages using values such as
+10.00, 0.00, and 20.00 (mean 15.00), and verify Scripture browsing stays hidden
+until Display verse is pressed. Midnight rollover and saved-history preservation
+are also covered by the automated checks.

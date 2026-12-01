@@ -55,10 +55,10 @@ class HabitAppTests(unittest.TestCase):
         menu.close()
         self.app.processEvents()
 
-    def test_five_sections_combined_widget_and_no_dashboard_scrollbar(self):
+    def test_six_sections_combined_widget_and_no_dashboard_scrollbar(self):
         w = self.window
-        self.assertEqual([w.dashboard_nav.text()]+[w.tab_list.item(i).text() for i in range(w.tab_list.count())], ['Dashboard', 'Calendar', 'Habits','Macro Tracker','Statistics'])
-        self.assertEqual(w.pages.count(), 5)
+        self.assertEqual([w.dashboard_nav.text()]+[w.tab_list.item(i).text() for i in range(w.tab_list.count())], ['Dashboard', 'Calendar', 'Habits','Macro Tracker','Statistics','Scripture Study'])
+        self.assertEqual(w.pages.count(), 6)
         self.assertEqual(w.calendar.view_mode.currentText(), 'Week')
         self.assertEqual(w.calendar_store.list_entries(), [])
         self.assertEqual(w.store.list_days(), [])
@@ -181,7 +181,7 @@ class HabitAppTests(unittest.TestCase):
         self.assertEqual(panel.anchor,today.replace(day=1))
         self.assertEqual(panel.grid.columnCount(),calendar.monthrange(today.year,today.month)[1])
         self.assertEqual(panel.grid.item(self.row('study'),0).text(),'' if today.day>1 else '0.00\n○')
-        self.assertEqual(panel.missed_count,3)
+        self.assertEqual(panel.missed_count,0)
         self.assertEqual(panel.grid.verticalHeader().width(),140)
         panel.move_month(-1)
         self.assertEqual(panel.missed_count,0)
@@ -201,7 +201,7 @@ class HabitAppTests(unittest.TestCase):
     def test_missed_and_met_days_exclude_days_before_creation(self):
         panel = self.window.habits
         today=date.today()
-        target=today-timedelta(days=1) if today.day>5 else today
+        target=today-timedelta(days=1)
         created=target-timedelta(days=3)
         anchor=target.replace(day=1)
         habit = self.store.add_habit('Read', 'quantity', 20, 'pages')
@@ -210,13 +210,16 @@ class HabitAppTests(unittest.TestCase):
         self.store.connection.execute('INSERT INTO habit_targets VALUES(?,?,?,?,?,?,?)',(habit.id,created.isoformat(),'quantity',20,'min',None,'pages'))
         current = next(h for h in self.store.list_habits() if h.id==habit.id)
         self.store.set_habit_value(current,target,25)
-        panel.anchor = anchor
+        before=created-timedelta(days=1)
+        panel.anchor=before.replace(day=1)
         panel.refresh()
         row = self.row(habit.id)
-        self.assertEqual(panel.grid.item(row,created.day-2).text(),'')
+        self.assertEqual(panel.grid.item(row,before.day-1).text(),'')
+        panel.anchor=created.replace(day=1);panel.refresh()
         self.assertIn('×',panel.grid.item(row,created.day-1).text())
+        panel.anchor=anchor;panel.refresh()
         self.assertIn('✓',panel.grid.item(row,target.day-1).text())
-        with self.assertRaises(ValueError):self.store.set_habit_value(current,target-timedelta(days=1),10)
+        with self.assertRaises(ValueError):self.store.set_habit_value(current,today-timedelta(days=2),10)
 
     def test_confirmed_delete_removes_logs_but_cancel_preserves_them(self):
         w = self.window
@@ -253,6 +256,24 @@ class HabitAppTests(unittest.TestCase):
         self.assertEqual(w.week_index,0)
         self.assertEqual(w.today_log.balance,0)
         self.assertEqual(self.store.get_day(previous).balance,0)
+
+    def test_unfilled_yesterday_stays_pending_until_its_editing_window_closes(self):
+        from life_dashboard.storage_migration import fingerprint
+        panel=self.window.habits;today=date.today();yesterday=today-timedelta(days=1)
+        self.store.connection.execute("UPDATE habit_definitions SET created_on=? WHERE id='scripture'",((today-timedelta(days=3)).isoformat(),))
+        before=fingerprint(self.store.path)
+        panel.anchor=yesterday.replace(day=1);panel.refresh()
+        self.assertEqual(panel.grid.item(self.row('scripture'),yesterday.day-1).text(),'○')
+        following=today+timedelta(days=1)
+        class FollowingDate(date):
+            @classmethod
+            def today(cls):return following
+        with patch('life_dashboard.habit_management.date',FollowingDate):
+            panel.refresh()
+            self.assertEqual(panel.grid.item(self.row('scripture'),yesterday.day-1).text(),'×')
+            panel.anchor=today.replace(day=1);panel.refresh()
+            self.assertEqual(panel.grid.item(self.row('scripture'),today.day-1).text(),'○')
+        self.assertEqual(fingerprint(self.store.path),before)
 
     def test_all_31_days_and_20_rows_fit_without_scroll_at_supported_sizes(self):
         w=self.window;panel=w.habits
@@ -312,10 +333,12 @@ class HabitAppTests(unittest.TestCase):
             self.store.connection.execute('INSERT INTO habit_targets VALUES(?,?,?,?,?,?,?)',(habit.id,created.isoformat(),habit.kind,habit.goal,habit.goal_mode,habit.goal_max,habit.unit))
         check=next(h for h in self.store.list_habits() if h.id==check.id)
         number=next(h for h in self.store.list_habits() if h.id==number.id)
-        panel.anchor=anchor;self.window.navigate(2)
-        before=panel.grid.item(self.row(check.id),created.day-2)
+        before_day=created-timedelta(days=1)
+        panel.anchor=before_day.replace(day=1);self.window.navigate(2)
+        before=panel.grid.item(self.row(check.id),before_day.day-1)
         self.assertEqual(before.text(),'')
         self.assertEqual(before.flags(),Qt.ItemFlag.NoItemFlags)
+        panel.anchor=target.replace(day=1);panel.refresh()
         self.choose_check(self.row(check.id),target.day-1,'Completed')
         self.assertEqual(self.store.habit_value(check,target),1)
         self.choose_check(self.row(check.id),target.day-1,'Failed')
@@ -334,7 +357,7 @@ class HabitAppTests(unittest.TestCase):
         panel.cell_clicked(self.row('study'),target.day-1)
         self.assertEqual(self.store.get_day(target).focused,50)
         self.assertEqual(self.store.get_day(date.today()).focused,0)
-        self.assertEqual(panel.grid.item(self.row('study'),target.day-1).text(),'0.83\n×')
+        self.assertEqual(panel.grid.item(self.row('study'),target.day-1).text(),'0.83\n○')
 
     def test_group_classification_drag_order_and_restart(self):
         w=self.window;panel=w.habits
@@ -367,12 +390,12 @@ class HabitAppTests(unittest.TestCase):
         w=self.window
         item=w.tab_list.takeItem(1);w.tab_list.insertItem(0,item)
         self.assertTrue(w.tab_list.persist())
-        self.assertEqual(w.preferences.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics'])
+        self.assertEqual(w.preferences.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics','Scripture Study'])
         w.navigate_by_name('Calendar');self.assertEqual(w.pages.currentIndex(),1)
         w.close();w.deleteLater();self.app.processEvents()
         self.window=HabitWindow(self.store);self.window.show();self.app.processEvents()
         self.assertEqual(self.window.dashboard_nav.text(),'Dashboard')
-        self.assertEqual([self.window.tab_list.item(i).text() for i in range(4)],['Habits','Calendar','Macro Tracker','Statistics'])
+        self.assertEqual([self.window.tab_list.item(i).text() for i in range(5)],['Habits','Calendar','Macro Tracker','Statistics','Scripture Study'])
         with self.assertRaises(ValueError):self.window.preferences.save_tab_order(['Habits','Dashboard','Calendar','Macro Tracker'])
 
     def test_dashboard_clock_refresh_uses_live_twelve_hour_time(self):

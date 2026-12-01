@@ -2,7 +2,7 @@
 from datetime import date
 
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QBrush, QColor, QGradient, QLinearGradient
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QHeaderView, QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 
 from .calendar_app import button, date_edit, label
@@ -30,7 +30,7 @@ class StatisticsPanel(QWidget):
         controls.addStretch();layout.addLayout(controls)
         self.range_label=label('');layout.addWidget(self.range_label)
         self.table=QTableWidget(0,4)
-        self.table.setHorizontalHeaderLabels(['Habit','Completed / tracked days','Completion','Daily average'])
+        self.table.setHorizontalHeaderLabels(['Habit','Completed / tracked days','Completion','Weekly average'])
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().hide()
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
@@ -38,7 +38,7 @@ class StatisticsPanel(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(3,QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self.table,1)
         layout.addWidget(label('Weeks run Sunday–Saturday. Only dates from habit creation through today count.\n'
-            'Missing numeric days count as zero in averages; numeric units are averaged separately.\n'
+            'Period averages exclude zero/missing values; numeric units are averaged separately. Green: highest • Red: lowest • Split: both.\n'
             'Yearly and Up to date both cover this calendar year through today. Statistics resets on January 1; original habit history is kept.',True))
         self.period.currentIndexChanged.connect(self.refresh_safely)
         self.reference.dateChanged.connect(self.refresh_safely)
@@ -57,6 +57,7 @@ class StatisticsPanel(QWidget):
             self.observed_day=today
         self.reference.blockSignals(False)
         period=self.period.currentData()
+        self.table.horizontalHeaderItem(3).setText(self.period.currentText()+' average')
         self.reference.setEnabled(period in ('week','month'))
         selected=self.reference.date().toPython() if period in ('week','month') else today
         start=period_start(selected,period)
@@ -66,6 +67,9 @@ class StatisticsPanel(QWidget):
         ends=[row['period_end'] for row in summaries.values()]
         end=date.fromisoformat(ends[0]) if ends else today
         self.range_label.setText(f'{start:%b %d, %Y} – {end:%b %d, %Y}  •  Updated through {today:%b %d, %Y}')
+        percentages=[row['completion_percent'] for row in summaries.values() if row['completion_percent'] is not None]
+        highest=max(percentages) if percentages else None
+        lowest=min(percentages) if percentages else None
         for index,habit in enumerate(habits):
             row=summaries.get(habit.id)
             if row is None:continue
@@ -75,6 +79,22 @@ class StatisticsPanel(QWidget):
             for column,text in enumerate(texts):
                 item=QTableWidgetItem(text)
                 item.setForeground(QColor('#ffffff' if habit.term=='long' else '#80bdff'))
-                item.setToolTip(f'{habit.name}\nTracked daily from {habit.created_on:%b %d, %Y}. Future dates and dates before creation are excluded.\nAverages include missing numeric days as zero; recorded goals/types/units retain their historical meaning.')
+                item.setToolTip(f'{habit.name}\nTracked daily from {habit.created_on:%b %d, %Y}. Future dates and dates before creation are excluded.\nAverages use nonzero numeric values from this period; zero/missing entries still count in completion percentages. Recorded goals/types/units retain their historical meaning.')
+                if column==2 and percent is not None:
+                    top=percent==highest;bottom=percent==lowest
+                    item.setData(Qt.ItemDataRole.UserRole,{'highest':top,'lowest':bottom})
+                    if top or bottom:
+                        if top and bottom:
+                            gradient=QLinearGradient(0,0,1,0)
+                            gradient.setCoordinateMode(QGradient.CoordinateMode.ObjectBoundingMode)
+                            for position,color in ((0,'#173f29'),(.499,'#173f29'),(.5,'#59252b'),(1,'#59252b')):
+                                gradient.setColorAt(position,QColor(color))
+                            item.setBackground(QBrush(gradient))
+                        else:item.setBackground(QColor('#173f29' if top else '#59252b'))
+                        item.setForeground(QColor('#ffffff'))
+                        font=item.font();font.setBold(True);item.setFont(font)
+                        distinction='Highest and lowest (all tracked habits tied)' if top and bottom else 'Highest completion percentage' if top else 'Lowest completion percentage'
+                        item.setToolTip(item.toolTip()+'\n'+distinction)
+                        item.setData(Qt.ItemDataRole.AccessibleTextRole,f'{item.text()} • {distinction}')
                 self.table.setItem(index,column,item)
         self.table.resizeRowsToContents()

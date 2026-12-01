@@ -180,6 +180,27 @@ class HabitStore(SQLiteStore):
             raise ValueError('Scripture Study is numeric now; edit its value in the monthly grid.')
         self.set_habit_value(habit, day, float(done))
 
+    @staticmethod
+    def complete_scripture_session(connection, habit_id, day):
+        """Credit a completed session inside Scripture's attached transaction."""
+        HabitStore.validate_editable_day(day)
+        key=day.isoformat()
+        habit=connection.execute('SELECT * FROM habits_db.habit_definitions WHERE id=?',(habit_id,)).fetchone()
+        target=connection.execute('''SELECT * FROM habits_db.habit_targets WHERE habit_id=? AND effective_date<=?
+            ORDER BY effective_date DESC LIMIT 1''',(habit_id,key)).fetchone()
+        if habit is None or key<habit['created_on'] or target is None or target['kind']!='check':
+            raise ValueError('The linked Scripture Study habit must exist and use Done / not done for the session date. Correct it in Habits, then retry saving.')
+        connection.execute('''INSERT INTO habits_db.habit_logs
+            (habit_id,log_date,value,recorded_kind,recorded_goal,recorded_goal_mode,recorded_goal_max,recorded_unit)
+            VALUES(?,?,1,'check',?,'check',NULL,?) ON CONFLICT(habit_id,log_date) DO UPDATE SET
+            value=1,recorded_kind='check',recorded_goal=excluded.recorded_goal,recorded_goal_mode='check',
+            recorded_goal_max=NULL,recorded_unit=excluded.recorded_unit,revision=revision+1,
+            updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')''',(habit_id,key,target['goal'],target['unit']))
+        if habit_id=='scripture':
+            connection.execute('''INSERT INTO habits_db.habit_daily_logs(log_date,scripture_done) VALUES(?,1)
+                ON CONFLICT(log_date) DO UPDATE SET scripture_done=1,revision=revision+1,
+                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')''',(key,))
+
     def remove_focus(self, day):
         self.validate_editable_day(day)
         with self.transaction():
