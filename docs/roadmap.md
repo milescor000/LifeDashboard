@@ -1,7 +1,7 @@
 # Roadmap
 
-This roadmap tracks the `feature/wishlists` prototype: Dashboard, Calendar,
-Habits, Macro Tracker, Statistics, Scripture Study, and Wishlists. It records implemented milestones and the next review.
+This roadmap tracks the `feature/to-do` prototype: Dashboard, Calendar,
+Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and To-Do. It records implemented milestones and the next review.
 Detailed behavior is in [requirements](requirements.md); setup and manual
 review steps are in [README](../README.md).
 
@@ -114,22 +114,36 @@ review steps are in [README](../README.md).
   removes only that person's profile/list and preserves all others.
 - [x] Revisions protect conflicting edits; failed saves retain drafts and prevent
   silent loss on switching, closing, or backup/restore.
-- [x] Separate versioned Wishlists database and seven-database backup format,
-  including safe restoration of older three-/four-/five-/six-file archives.
+- [x] Separate versioned Wishlists database and eight-database backup format,
+  including safe restoration of older three-/four-/five-/six-/seven-file archives.
 - [x] Statistics uses only Weekly, Monthly, and Yearly; legacy summaries remain
   restorable and current summaries regenerate without changing habit history.
+
+## Implemented To-Do and Wishlists refinement
+
+- [x] To-Do tab, empty starting state, title creation/editing, confirmed deletion,
+  completion/restoration, and immediate persistence in a separate schema-1 file.
+- [x] Drag priority ordering and Higher/Lower controls, retained across restart.
+- [x] Dashboard top-five active-task widget with empty state, navigation, and
+  saved visibility/order compatible with existing layouts.
+- [x] Atomic chosen-date transfer to one brown untimed Calendar entry; no lost
+  task or partial event on failure; existing Calendar features retained.
+- [x] Full eight-database backup format 6, older three- through seven-file
+  archive compatibility, safe staging, and pre-restore safety backups.
+- [x] Wishlists split into Gift ideas, Budget, and Profile notes views with more
+  space; all profiles, gifts, categories, budgets, notes, and safeguards retained.
 
 ## Implemented storage and recovery
 
 - [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 3,
-  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 2, and application preferences schema 1.
+  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 2, To-Do schema 1, and application preferences schema 1.
 - [x] Immediate transactional saves, revision conflict checks, and retained
   precision, identifiers, timestamps, and history.
 - [x] Backed-up, verified compatibility migrations, including separate-file
   migration and effective target history. Recover older saved definitions
   without silently discarding their logs.
 - [x] One validated full-backup/restore flow covering Calendar, Habits, Macro
-  Tracker, Statistics, Scripture Study, Wishlists, and settings/preferences, with pre-restore safety backups and startup recovery of
+  Tracker, Statistics, Scripture Study, Wishlists, To-Do, and settings/preferences, with pre-restore safety backups and startup recovery of
   interrupted installations.
 - [x] Automated checks for Calendar behavior, study accounting, habit history,
   layout persistence, migration/rollback, backup validation, interrupted

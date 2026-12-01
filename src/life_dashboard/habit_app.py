@@ -26,6 +26,8 @@ from .scripture_service import ScriptureService
 from .scripture_study import ScriptureStudyPanel
 from .wishlists_store import WishlistsStore
 from .wishlists import WishlistsPanel
+from .todo_store import TodoStore
+from .todos import TodosPanel,TodoPreview
 from .preferences import Preferences, TAB_IDS, WIDGET_NAMES
 from .layout_controls import ArrangeWidgets, ManageTabs
 from .navigation import TabList
@@ -88,7 +90,7 @@ class DashboardScheduleHost:
 class HabitWindow(QMainWindow):
     errors = ERRORS
 
-    def __init__(self, store, calendar_store=None, preferences=None, macro_store=None, macro_service=None, statistics_store=None, scripture_store=None, wishlists_store=None):
+    def __init__(self, store, calendar_store=None, preferences=None, macro_store=None, macro_service=None, statistics_store=None, scripture_store=None, wishlists_store=None, todo_store=None):
         super().__init__()
         self.store = store
         self.closing = False
@@ -107,6 +109,8 @@ class HabitWindow(QMainWindow):
         self.scripture_service=ScriptureService(self.scripture_store,store)
         self.owns_wishlists=wishlists_store is None
         self.wishlists_store=wishlists_store or WishlistsStore(store.path.with_name('wishlists.sqlite3'))
+        self.owns_todos=todo_store is None
+        self.todo_store=todo_store or TodoStore(store.path.with_name('todos.sqlite3'))
         self.today = date.today()
         self.today_log = store.get_day(self.today)
         self.week_index = 0
@@ -154,6 +158,7 @@ class HabitWindow(QMainWindow):
         self.pages.addWidget(self.scripture)
         self.wishlists=WishlistsPanel(self)
         self.pages.addWidget(self.wishlists)
+        self.todos=TodosPanel(self);self.pages.addWidget(self.todos)
         self.calendar.data_changed.connect(self.calendar_updated)
         self.calendar.timer.timeout.connect(self.check_day)
         self.clock_timer=QTimer(self)
@@ -205,7 +210,8 @@ class HabitWindow(QMainWindow):
         self.schedule_host = DashboardScheduleHost(self)
         self.week_board = CalendarBoard(self.schedule_host, compact=True)
         schedule_layout.addWidget(self.week_board,1)
-        self.widget_map={'study':self.study,'schedule':self.schedule_widget}
+        self.todo_preview=TodoPreview(self)
+        self.widget_map={'study':self.study,'schedule':self.schedule_widget,'todos':self.todo_preview}
         layout.addWidget(self.dashboard_widgets,1)
         self.apply_widget_layout()
         self.pages.addWidget(page)
@@ -286,6 +292,8 @@ class HabitWindow(QMainWindow):
                 self.scripture.refresh()
             elif index == 6:
                 self.wishlists.refresh()
+            elif index == 7:
+                self.todos.refresh()
         except ERRORS as exc:
             self.show_error(exc)
 
@@ -312,6 +320,10 @@ class HabitWindow(QMainWindow):
             self.refresh_dashboard()
         except ERRORS as exc:
             self.show_error(exc)
+
+    def todo_changed(self):
+        try:self.todo_preview.refresh()
+        except ERRORS as exc:self.show_error(exc)
 
     def perform_habit(self, action, message='Saved locally', *, defer_refresh=False):
         try:
@@ -341,6 +353,7 @@ class HabitWindow(QMainWindow):
             self.show_error(exc,saved=True)
 
     def refresh_dashboard(self):
+        self.todo_preview.refresh()
         today = date.today()
         calendar = CalendarData(self.calendar_store.list_entries())
         self.today_log = self.store.get_day(today)
@@ -361,6 +374,7 @@ class HabitWindow(QMainWindow):
         self.statistics.refresh()
         self.scripture.refresh()
         self.wishlists.refresh()
+        self.todos.refresh()
         self.refresh_dashboard()
 
     def check_day(self):
@@ -402,11 +416,13 @@ class HabitWindow(QMainWindow):
             self.scripture_store.close()
         if self.owns_wishlists:
             self.wishlists_store.close()
+        if self.owns_todos:
+            self.todo_store.close()
         super().closeEvent(event)
 
 
 def main():
-    parser = argparse.ArgumentParser(description='LifeDashboard desktop prototype including Wishlists')
+    parser = argparse.ArgumentParser(description='LifeDashboard desktop prototype including To-Do')
     parser.add_argument('--print-db-path', action='store_true', help='Print tab database paths without opening them')
     args = parser.parse_args()
     if args.print_db_path:
@@ -417,6 +433,7 @@ def main():
         print(f"Statistics: {database_path().with_name('statistics.sqlite3')}")
         print(f"Scripture Study: {database_path().with_name('scripture_study.sqlite3')}")
         print(f"Wishlists: {database_path().with_name('wishlists.sqlite3')}")
+        print(f"To-Do: {database_path().with_name('todos.sqlite3')}")
         return 0
     app = QApplication(sys.argv)
     app.setApplicationName('LifeDashboard')
@@ -425,7 +442,7 @@ def main():
     font = QFont('monospace', 11)
     font.setStyleHint(QFont.StyleHint.Monospace)
     app.setFont(font)
-    store = calendar_store = preferences = macro_store = statistics_store = scripture_store = wishlists_store = None
+    store = calendar_store = preferences = macro_store = statistics_store = scripture_store = wishlists_store = todo_store = None
     opening = f'Calendar: {database_path()}'
     try:
         calendar_store = CalendarStore()
@@ -443,10 +460,12 @@ def main():
         scripture_store=ScriptureStore()
         opening = f"Wishlists: {database_path().with_name('wishlists.sqlite3')}"
         wishlists_store=WishlistsStore()
+        opening = f"To-Do: {database_path().with_name('todos.sqlite3')}"
+        todo_store=TodoStore()
         opening = f'Data directory: {database_path().parent}'
-        window = HabitWindow(store,calendar_store,preferences,macro_store,macro_service,statistics_store,scripture_store,wishlists_store)
+        window = HabitWindow(store,calendar_store,preferences,macro_store,macro_service,statistics_store,scripture_store,wishlists_store,todo_store)
     except ERRORS as exc:
-        for opened in (store,calendar_store,preferences,macro_store,statistics_store,scripture_store,wishlists_store):
+        for opened in (store,calendar_store,preferences,macro_store,statistics_store,scripture_store,wishlists_store,todo_store):
             if opened is not None:
                 opened.close()
         QMessageBox.critical(None, 'Could not open LifeDashboard', f'{exc}\n\n{opening}\nThe existing databases have not been reset.')
@@ -455,7 +474,7 @@ def main():
         window.show()
         return app.exec()
     finally:
-        for opened in (window.store,window.calendar_store,window.preferences,window.macro_store,window.statistics_store,window.scripture_store,window.wishlists_store):
+        for opened in (window.store,window.calendar_store,window.preferences,window.macro_store,window.statistics_store,window.scripture_store,window.wishlists_store,window.todo_store):
             opened.close()
 
 

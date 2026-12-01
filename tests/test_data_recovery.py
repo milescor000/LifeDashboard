@@ -15,6 +15,7 @@ from life_dashboard.macro_store import MacroStore
 from life_dashboard.macro_service import MacroService
 from life_dashboard.preferences import Preferences
 from life_dashboard.wishlists_store import WishlistsStore
+from life_dashboard.todo_store import TodoStore
 from life_dashboard.scripture_store import ScriptureStore
 from life_dashboard.scripture_service import ScriptureService
 from life_dashboard.statistics_store import StatisticsStore
@@ -22,7 +23,7 @@ from life_dashboard.statistics_service import StatisticsService
 from life_dashboard.state import OccurrenceOverride
 from life_dashboard.storage_migration import fingerprint
 from life_dashboard.data_recovery import create_backup,restore_backup,validate_archive,file_hash,DATABASES
-from life_dashboard.data_recovery import LEGACY_DATABASES,PRE_STATISTICS_DATABASES,PRE_SCRIPTURE_DATABASES,PRE_WISHLISTS_DATABASES
+from life_dashboard.data_recovery import LEGACY_DATABASES,PRE_STATISTICS_DATABASES,PRE_SCRIPTURE_DATABASES,PRE_WISHLISTS_DATABASES,PRE_TODO_DATABASES
 
 
 class RecoveryTests(unittest.TestCase):
@@ -49,6 +50,9 @@ class RecoveryTests(unittest.TestCase):
         gift=self.wishlists.save_item(self.wishlists.get_profile(alice.id),books,'A priced book',1230)
         self.wishlists.select_item(self.wishlists.get_profile(alice.id),gift,True)
         self.wishlists.save_budget(self.wishlists.get_profile(alice.id),5000)
+        first=self.todos.add('First task');second=self.todos.add('Priority task')
+        self.todos.reorder(self.todos.list_tasks(),[second.id,first.id])
+        self.todos.update(self.todos.get(first.id),completed=True)
         self.archive=self.root/'saved.ldbackup'
         ticks=[0.0];started=datetime.now().astimezone()
         scripture_service=ScriptureService(self.scripture,self.hab,clock=lambda:ticks[0],wall=lambda:ticks[0],now=lambda:started+timedelta(seconds=ticks[0]))
@@ -66,7 +70,8 @@ class RecoveryTests(unittest.TestCase):
         self.statistics=StatisticsStore(self.root/'statistics.sqlite3')
         self.scripture=ScriptureStore(self.root/'scripture_study.sqlite3')
         self.wishlists=WishlistsStore(self.root/'wishlists.sqlite3')
-        self.opened.extend((self.cal,self.hab,self.prefs,self.macro,self.statistics,self.scripture,self.wishlists))
+        self.todos=TodoStore(self.root/'todos.sqlite3')
+        self.opened.extend((self.cal,self.hab,self.prefs,self.macro,self.statistics,self.scripture,self.wishlists,self.todos))
 
     def close_stores(self):
         for s in self.opened:s.close()
@@ -76,6 +81,7 @@ class RecoveryTests(unittest.TestCase):
     def snapshot(self):return {name:fingerprint(self.root/name) for name in DATABASES}
 
     def mutate(self):
+        self.todos.add('Later task')
         self.hab.log_focus(self.day)
         self.cal.save(CalendarEntry('Later record',self.day,self.day,'Homework'))
         self.prefs.save_hidden_tabs([])
@@ -105,6 +111,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual([(p.name,p.notes) for p in self.wishlists.list_profiles()],[('Alice','A book\nA warm scarf'),('Bob','A bicycle bell')])
         alice=next(p for p in self.wishlists.list_profiles() if p.name=='Alice')
         self.assertEqual((self.wishlists.budget(alice.id)['amount'],self.wishlists.budget(alice.id)['spent']),(5000,1230))
+        self.assertEqual([task.title for task in self.todos.list_tasks()],['Priority task'])
+        self.assertEqual(len(self.todos.list_tasks(True)),2)
 
     def test_corrupt_archive_never_touches_current_data_or_closes_stores(self):
         invalid=self.root/'bad.ldbackup';invalid.write_bytes(b'not a backup')
@@ -203,7 +211,7 @@ class RecoveryTests(unittest.TestCase):
                 self.assertTrue((Path(verify)/'macro_tracker.sqlite3').is_file())
             restore_backup(legacy,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do'])
             self.assertEqual(len(self.macro.list_foods()),35)
 
     def test_previous_four_database_backup_restores_with_statistics_initialized(self):
@@ -226,7 +234,7 @@ class RecoveryTests(unittest.TestCase):
                     store.validate()
             restore_backup(archive,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics','Scripture Study','Wishlists'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do'])
             StatisticsService(self.statistics,self.hab).refresh()
             self.assertTrue(self.statistics.summaries('year',self.day.replace(month=1,day=1)))
             self.assertEqual(self.hab.get_day(self.day).credited,60)
@@ -260,7 +268,7 @@ class RecoveryTests(unittest.TestCase):
                 for name,path in files.items():bundle.write(path,name)
             safety=restore_backup(old,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study','Wishlists'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study','Wishlists','To-Do'])
             self.assertEqual(self.scripture.history(1),[])
             self.assertEqual(self.scripture.progress()['next_ordinal'],1)
             self.assertEqual(self.hab.get_day(self.day).credited,60)
@@ -298,7 +306,7 @@ class RecoveryTests(unittest.TestCase):
             safety=restore_backup(archive,self.root,self.close_stores)
             self.open_stores()
             self.assertEqual(self.wishlists.list_profiles(),[])
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study','Wishlists'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study','Wishlists','To-Do'])
             self.assertEqual(self.scripture.history(1)[0]['notes'],'A reflection retained by full backup.')
             with TemporaryDirectory() as verify:
                 validate_archive(safety,verify)
@@ -338,6 +346,25 @@ class RecoveryTests(unittest.TestCase):
                 with closing(WishlistsStore(Path(verify)/'wishlists.sqlite3')) as store:
                     alice=next(p for p in store.list_profiles() if p.name=='Alice')
                     self.assertEqual(store.budget(alice.id)['spent'],1230)
+
+    def test_previous_seven_database_backup_initializes_todos_and_preserves_current_tasks_in_safety_copy(self):
+        with TemporaryDirectory() as workdir:
+            work=Path(workdir);files={}
+            for name in PRE_TODO_DATABASES:
+                files[name]=work/name
+                with closing(sqlite3.connect(self.root/name)) as source,closing(sqlite3.connect(files[name])) as target:source.backup(target)
+            info={name:{'sha256':file_hash(path),'records':fingerprint(path)} for name,path in files.items()}
+            archive=work/'seven-files.ldbackup'
+            with ZipFile(archive,'w',ZIP_DEFLATED) as bundle:
+                bundle.writestr('manifest.json',json.dumps({'application':'LifeDashboard','format':5,'files':info}))
+                for name,path in files.items():bundle.write(path,name)
+            safety=restore_backup(archive,self.root,self.close_stores);self.open_stores()
+            self.assertEqual(self.todos.list_tasks(True),[])
+            self.assertEqual(self.scripture.progress()['next_ordinal'],2)
+            self.assertEqual(len(self.wishlists.list_profiles()),2)
+            with TemporaryDirectory() as verify:
+                validate_archive(safety,verify)
+                with closing(TodoStore(Path(verify)/'todos.sqlite3')) as store:self.assertEqual([t.title for t in store.list_tasks()],['Priority task'])
 
 
 if __name__=='__main__':unittest.main()

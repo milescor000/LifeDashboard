@@ -55,7 +55,7 @@ class WishlistsPanel(QWidget):
     def __init__(self,host):
         super().__init__()
         self.host=host;self.profile=None;self.loading=False;self.dirty=False;self.budget_dirty=False
-        layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0)
+        layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0);layout.setSpacing(18)
         heading=QHBoxLayout();title=label('Wishlists');title.setObjectName('heading');heading.addWidget(title,1)
         heading.addWidget(button('Database path',lambda:QMessageBox.information(self,'Wishlists database',str(self.store.path))))
         layout.addLayout(heading)
@@ -65,35 +65,37 @@ class WishlistsPanel(QWidget):
         self.delete_button=button('Delete person…',self.delete_person);controls.addWidget(self.delete_button)
         layout.addLayout(controls)
         self.description=label('');layout.addWidget(self.description)
+        self.sections=QTabWidget();layout.addWidget(self.sections,1)
+        gifts_page=QWidget();gifts_layout=QVBoxLayout(gifts_page);gifts_layout.setContentsMargins(16,18,16,16);gifts_layout.setSpacing(18)
+        self.sections.addTab(gifts_page,'Gift ideas')
         category_controls=QHBoxLayout()
         self.add_category_button=button('Add category',self.add_category);category_controls.addWidget(self.add_category_button)
         self.rename_category_button=button('Rename category',self.rename_category);category_controls.addWidget(self.rename_category_button)
         self.delete_category_button=button('Delete category…',self.delete_category);category_controls.addWidget(self.delete_category_button)
         category_controls.addStretch();category_controls.addWidget(button('Reload lists',lambda:self.refresh()))
-        layout.addLayout(category_controls)
+        gifts_layout.addLayout(category_controls)
         self.categories=QTabWidget();self.categories.setUsesScrollButtons(True);self.categories.setMinimumHeight(180)
-        layout.addWidget(self.categories,2)
+        gifts_layout.addWidget(self.categories,1)
         gifts=QHBoxLayout()
         self.add_item_button=button('Add gift',self.add_item);gifts.addWidget(self.add_item_button)
         self.edit_item_button=button('Edit gift',self.edit_item);gifts.addWidget(self.edit_item_button)
         self.delete_item_button=button('Delete gift…',self.delete_item);gifts.addWidget(self.delete_item_button)
-        gifts.addStretch();gifts.addWidget(label('Check Budget to plan a purchase.'));layout.addLayout(gifts)
+        gifts.addStretch();gifts.addWidget(label('Check Budget to plan a purchase.'));gifts_layout.addLayout(gifts)
         self.budget_group=QGroupBox('Purchase budget');budget_layout=QVBoxLayout(self.budget_group)
         budget_controls=QHBoxLayout();budget_controls.addWidget(label('Budget'))
         self.budget_amount=QLineEdit();self.budget_amount.setPlaceholderText('Optional amount');self.budget_amount.setMaximumWidth(170)
         budget_controls.addWidget(self.budget_amount);budget_controls.addWidget(button('Save budget',self.flush))
         self.budget_summary=label('');self.budget_summary.setWordWrap(True);budget_controls.addWidget(self.budget_summary,1)
         budget_layout.addLayout(budget_controls)
-        self.budget_table=self.make_table(['Gift','Category','Price']);self.budget_table.setMinimumHeight(90);self.budget_table.setMaximumHeight(130)
+        self.budget_table=self.make_table(['Gift','Category','Price']);self.budget_table.setMinimumHeight(90)
         budget_layout.addWidget(self.budget_table,1)
         budget_actions=QHBoxLayout();self.remove_budget_button=button('Remove from budget',self.remove_from_budget)
         budget_actions.addWidget(self.remove_budget_button);budget_actions.addStretch()
         self.purchase_button=button('Purchased',self.purchase);budget_actions.addWidget(self.purchase_button)
-        budget_layout.addLayout(budget_actions);layout.addWidget(self.budget_group,1)
-        self.notes_toggle=button('Profile notes',self.toggle_notes);layout.addWidget(self.notes_toggle)
+        budget_layout.addLayout(budget_actions);self.sections.addTab(self.budget_group,'Budget')
         self.editor=QPlainTextEdit();self.editor.setAccessibleName('Gift ideas')
         self.editor.setPlaceholderText('Optional profile notes. Use Add gift for items and prices. Notes save automatically.')
-        self.editor.setMaximumHeight(90);self.editor.hide();layout.addWidget(self.editor)
+        self.sections.addTab(self.editor,'Profile notes')
         status=QHBoxLayout();self.status=label('');status.addWidget(self.status,1)
         self.retry_button=button('Retry saving',self.flush);status.addWidget(self.retry_button)
         self.reload_button=button('Reload saved list…',self.reload_saved);status.addWidget(self.reload_button)
@@ -116,7 +118,7 @@ class WishlistsPanel(QWidget):
         for column in range(1,len(headers)):table.horizontalHeader().setSectionResizeMode(column,QHeaderView.ResizeMode.ResizeToContents)
         return table
 
-    def toggle_notes(self):self.editor.setVisible(not self.editor.isVisible())
+    def toggle_notes(self):self.sections.setCurrentWidget(self.editor)
 
     def budget_edited(self):
         self.budget_dirty=True;self.set_status('Budget changed • saves when you finish editing or press Save budget')
@@ -184,7 +186,7 @@ class WishlistsPanel(QWidget):
         while self.categories.count():
             widget=self.categories.widget(0);self.categories.removeTab(0);widget.deleteLater()
         for control in (self.add_category_button,self.rename_category_button,self.delete_category_button,
-                        self.add_item_button,self.edit_item_button,self.delete_item_button,self.budget_group,self.notes_toggle):
+                        self.add_item_button,self.edit_item_button,self.delete_item_button,self.budget_group):
             control.setEnabled(self.profile is not None)
         if self.profile:
             for category in self.store.categories(self.profile.id):
