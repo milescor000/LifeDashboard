@@ -15,4 +15,4 @@ tab. Use the items below as requirements when implementing each feature.
 - In each of the week, month, year and year views, highlight the lowest completions percentage in red. If several are tied for lowest, highlight all of them in red.
 
 ## Scripture Study
-- Don't display a scripture and its corresponding entries right away. I love the navigation tab, but don't display as scripture and entries until a display button is pressed.
+- Don't display a scripture and its corresponding entries right away. I love the navigation system, but don't display as scripture and entries until a display button is pressed.
