@@ -1,9 +1,10 @@
 # Future Features
 Requested bug fixes and future features identified during testing, organized by
 tab. Use the items below as requirements when implementing each feature.
-## Dashboard
-## Calendar
 ## General
+## Dashboard
+- Change the title of the To-Do widget from "To-Do Top 5" to just To-Do
+## Calendar
 ## Habits
 ## Macro Tracker
 ## Statistics
@@ -13,6 +14,8 @@ tab. Use the items below as requirements when implementing each feature.
 ## Scripture Study
 ## Wishlists
 ## To-Do
+- Don't keep track of completed tasks. Once a task is marked completed, delete it.
+- If a To-Do task is linked to the Calendar, if it is marked completed from the Calendar, mark it complete in the To-Do, and vice-versa.
 
 <br>
 
