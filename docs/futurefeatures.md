@@ -2,6 +2,8 @@
 Requested bug fixes and future features identified during testing, organized by
 tab. Use the items below as requirements when implementing each feature.
 
+## Calendar
+
 ## General
 
 ## Habits
@@ -11,3 +13,5 @@ tab. Use the items below as requirements when implementing each feature.
 ## Statistics
 
 ## Scripture Study
+
+## Wishlists
