@@ -120,7 +120,7 @@ class StatisticsTests(unittest.TestCase):
         self.assertEqual(fingerprint(self.habits.path),original)
         self.assertEqual(self.statistics.connection.execute('SELECT calendar_year FROM statistics_state').fetchone()[0],2026)
         self.assertEqual(self.statistics.connection.execute("SELECT count(*) FROM habit_statistics WHERE period_start<'2026-01-01'").fetchone()[0],0)
-        rows=self.statistics.summaries('up_to_date',date(2026,1,1))
+        rows=self.statistics.summaries('year',date(2026,1,1))
         self.assertEqual((rows[habit.id]['completed'],rows[habit.id]['tracked']),(0,1))
         self.statistics.validate()
 
@@ -141,12 +141,23 @@ class StatisticsTests(unittest.TestCase):
         self.service.refresh(self.today)
         self.assertEqual(self.summary(habit,'week')['numeric_averages'][0]['average'],50)
         self.assertAlmostEqual(self.summary(habit,'month')['numeric_averages'][0]['average'],130/3)
-        for period in ('year','up_to_date'):
-            self.assertEqual(self.summary(habit,period)['numeric_averages'][0]['average'],32)
+        self.assertEqual(self.summary(habit,'year')['numeric_averages'][0]['average'],32)
         self.assertEqual((self.summary(habit,'week')['completed'],self.summary(habit,'week')['tracked']),(2,3))
         self.assertEqual(fingerprint(self.habits.path),before)
         self.statistics.close();self.statistics=StatisticsStore(self.root/'statistics.sqlite3')
         self.assertEqual(self.summary(habit,'week')['numeric_averages'][0]['average'],50)
+
+    def test_legacy_up_to_date_cache_is_accepted_then_removed_from_new_summaries(self):
+        self.habit('Sleep')
+        self.service.refresh(self.today)
+        self.statistics.connection.execute('''INSERT INTO habit_statistics
+            SELECT habit_id,'up_to_date',period_start,period_end,completed,tracked,completion_percent,numeric_averages
+            FROM habit_statistics WHERE period='year' ''')
+        self.statistics.validate()
+        before=fingerprint(self.habits.path)
+        StatisticsService(self.statistics,self.habits).refresh(self.today)
+        self.assertEqual(self.statistics.connection.execute("SELECT count(*) FROM habit_statistics WHERE period='up_to_date'").fetchone()[0],0)
+        self.assertEqual(fingerprint(self.habits.path),before)
 
 
 class StatisticsUITests(unittest.TestCase):
@@ -200,7 +211,7 @@ class StatisticsUITests(unittest.TestCase):
         self.window.navigate_by_name('Statistics');panel=self.window.statistics
         self.assertEqual(self.window.pages.currentIndex(),4)
         self.window.perform_habit(lambda:self.store.log_focus(date.today()))
-        for index in range(4):
+        for index in range(3):
             panel.period.setCurrentIndex(index);self.app.processEvents()
             self.assertEqual(panel.table.rowCount(),len(self.store.list_habits()))
             self.assertEqual(panel.table.item(0,2).text(),'0.00%')
@@ -210,7 +221,7 @@ class StatisticsUITests(unittest.TestCase):
 
     def test_highest_lowest_and_ties_in_every_view(self):
         today=date.today()
-        for index in range(4):
+        for index in range(3):
             panel=self.window.statistics
             panel.period.setCurrentIndex(index)
             with patch.object(self.window.statistics_service,'refresh'):

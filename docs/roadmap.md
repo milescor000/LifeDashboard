@@ -1,7 +1,7 @@
 # Roadmap
 
-This roadmap tracks the `feature/scripture-study` prototype: Dashboard, Calendar,
-Habits, Macro Tracker, Statistics, and Scripture Study. It records implemented milestones and the next review.
+This roadmap tracks the `feature/wishlists` prototype: Dashboard, Calendar,
+Habits, Macro Tracker, Statistics, Scripture Study, and Wishlists. It records implemented milestones and the next review.
 Detailed behavior is in [requirements](requirements.md); setup and manual
 review steps are in [README](../README.md).
 
@@ -65,7 +65,7 @@ review steps are in [README](../README.md).
 ## Implemented Statistics and prototype fixes
 
 - [x] Statistics sidebar tab, matching heading, and preserved tab preferences.
-- [x] Saved weekly/monthly/yearly/up-to-date habit completion percentages and
+- [x] Saved weekly/monthly/yearly habit completion percentages and
   numeric period averages, with date selection for this year's weeks/months.
 - [x] Creation dates, recorded target/type/unit history, unfulfilled missing
   entries, nonzero period-specific numeric averages, and linked Study Time accounting.
@@ -94,20 +94,34 @@ review steps are in [README](../README.md).
   text/history starts hidden and clears on selection changes; retained entries over multiple
   reading cycles and wraparound at the end of the book.
 - [x] General Conference Talk displays Coming Soon.
-- [x] Separate persistent Scripture database, six-database backups, validation,
-  and restoration compatibility with previous three-/four-/five-file archives.
+- [x] Separate persistent Scripture database, full-backup validation, and
+  restoration compatibility with previous archives.
+
+## Implemented Wishlists
+
+- [x] Wishlists sidebar tab, matching heading, and compatible saved tab settings.
+- [x] Named profiles for people, profile switching, separate freeform gift lists,
+  immediate local saves, and selected-person persistence across restart.
+- [x] Empty-state guidance; blank/duplicate-name validation; confirmed deletion
+  removes only that person's profile/list and preserves all others.
+- [x] Revisions protect conflicting edits; failed saves retain drafts and prevent
+  silent loss on switching, closing, or backup/restore.
+- [x] Separate versioned Wishlists database and seven-database backup format,
+  including safe restoration of older three-/four-/five-/six-file archives.
+- [x] Statistics uses only Weekly, Monthly, and Yearly; legacy summaries remain
+  restorable and current summaries regenerate without changing habit history.
 
 ## Implemented storage and recovery
 
 - [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 3,
-  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, and application preferences schema 1.
+  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 1, and application preferences schema 1.
 - [x] Immediate transactional saves, revision conflict checks, and retained
   precision, identifiers, timestamps, and history.
 - [x] Backed-up, verified compatibility migrations, including separate-file
   migration and effective target history. Recover older saved definitions
   without silently discarding their logs.
 - [x] One validated full-backup/restore flow covering Calendar, Habits, Macro
-  Tracker, Statistics, Scripture Study, and settings/preferences, with pre-restore safety backups and startup recovery of
+  Tracker, Statistics, Scripture Study, Wishlists, and settings/preferences, with pre-restore safety backups and startup recovery of
   interrupted installations.
 - [x] Automated checks for Calendar behavior, study accounting, habit history,
   layout persistence, migration/rollback, backup validation, interrupted

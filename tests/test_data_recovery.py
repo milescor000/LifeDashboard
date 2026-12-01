@@ -14,6 +14,7 @@ from life_dashboard.habit_store import HabitStore
 from life_dashboard.macro_store import MacroStore
 from life_dashboard.macro_service import MacroService
 from life_dashboard.preferences import Preferences
+from life_dashboard.wishlists_store import WishlistsStore
 from life_dashboard.scripture_store import ScriptureStore
 from life_dashboard.scripture_service import ScriptureService
 from life_dashboard.statistics_store import StatisticsStore
@@ -21,7 +22,7 @@ from life_dashboard.statistics_service import StatisticsService
 from life_dashboard.state import OccurrenceOverride
 from life_dashboard.storage_migration import fingerprint
 from life_dashboard.data_recovery import create_backup,restore_backup,validate_archive,file_hash,DATABASES
-from life_dashboard.data_recovery import LEGACY_DATABASES,PRE_STATISTICS_DATABASES,PRE_SCRIPTURE_DATABASES
+from life_dashboard.data_recovery import LEGACY_DATABASES,PRE_STATISTICS_DATABASES,PRE_SCRIPTURE_DATABASES,PRE_WISHLISTS_DATABASES
 
 
 class RecoveryTests(unittest.TestCase):
@@ -38,6 +39,11 @@ class RecoveryTests(unittest.TestCase):
         self.service.add_entry(self.day,self.macro.list_foods('Banana')[0],1.5)
         self.prefs.save_hidden_tabs(['Calendar'])
         self.prefs.save_dashboard_layout([{'id':'schedule','visible':False},{'id':'study','visible':True}])
+        alice=self.wishlists.add_profile('Alice')
+        self.wishlists.save_notes(alice,'A book\nA warm scarf')
+        bob=self.wishlists.add_profile('Bob')
+        self.wishlists.save_notes(bob,'A bicycle bell')
+        self.wishlists.select_profile(alice.id)
         self.archive=self.root/'saved.ldbackup'
         ticks=[0.0];started=datetime.now().astimezone()
         scripture_service=ScriptureService(self.scripture,self.hab,clock=lambda:ticks[0],wall=lambda:ticks[0],now=lambda:started+timedelta(seconds=ticks[0]))
@@ -54,7 +60,8 @@ class RecoveryTests(unittest.TestCase):
         self.macro=MacroStore(self.root/'macro_tracker.sqlite3');self.service=MacroService(self.macro,self.hab)
         self.statistics=StatisticsStore(self.root/'statistics.sqlite3')
         self.scripture=ScriptureStore(self.root/'scripture_study.sqlite3')
-        self.opened.extend((self.cal,self.hab,self.prefs,self.macro,self.statistics,self.scripture))
+        self.wishlists=WishlistsStore(self.root/'wishlists.sqlite3')
+        self.opened.extend((self.cal,self.hab,self.prefs,self.macro,self.statistics,self.scripture,self.wishlists))
 
     def close_stores(self):
         for s in self.opened:s.close()
@@ -67,6 +74,8 @@ class RecoveryTests(unittest.TestCase):
         self.hab.log_focus(self.day)
         self.cal.save(CalendarEntry('Later record',self.day,self.day,'Homework'))
         self.prefs.save_hidden_tabs([])
+        alice=next(profile for profile in self.wishlists.list_profiles() if profile.name=='Alice')
+        self.wishlists.save_notes(alice,'A later gift idea')
 
     def test_round_trip_preserves_exact_calendar_habits_and_all_preferences(self):
         self.mutate();previous=self.snapshot()
@@ -85,6 +94,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.hab.target_for_day(h,self.day)['goal'],8.123456789)
         self.assertEqual(self.scripture.history(1)[0]['notes'],'A reflection retained by full backup.')
         self.assertEqual(self.scripture.progress()['next_ordinal'],2)
+        self.assertEqual([(p.name,p.notes) for p in self.wishlists.list_profiles()],[('Alice','A book\nA warm scarf'),('Bob','A bicycle bell')])
 
     def test_corrupt_archive_never_touches_current_data_or_closes_stores(self):
         invalid=self.root/'bad.ldbackup';invalid.write_bytes(b'not a backup')
@@ -183,7 +193,7 @@ class RecoveryTests(unittest.TestCase):
                 self.assertTrue((Path(verify)/'macro_tracker.sqlite3').is_file())
             restore_backup(legacy,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists'])
             self.assertEqual(len(self.macro.list_foods()),35)
 
     def test_previous_four_database_backup_restores_with_statistics_initialized(self):
@@ -206,9 +216,9 @@ class RecoveryTests(unittest.TestCase):
                     store.validate()
             restore_backup(archive,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics','Scripture Study'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics','Scripture Study','Wishlists'])
             StatisticsService(self.statistics,self.hab).refresh()
-            self.assertTrue(self.statistics.summaries('up_to_date',self.day.replace(month=1,day=1)))
+            self.assertTrue(self.statistics.summaries('year',self.day.replace(month=1,day=1)))
             self.assertEqual(self.hab.get_day(self.day).credited,60)
 
     def test_checksummed_but_out_of_year_statistics_are_rejected(self):
@@ -240,7 +250,7 @@ class RecoveryTests(unittest.TestCase):
                 for name,path in files.items():bundle.write(path,name)
             safety=restore_backup(old,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study','Wishlists'])
             self.assertEqual(self.scripture.history(1),[])
             self.assertEqual(self.scripture.progress()['next_ordinal'],1)
             self.assertEqual(self.hab.get_day(self.day).credited,60)
@@ -259,6 +269,42 @@ class RecoveryTests(unittest.TestCase):
             invalid=self.root/'wrong-verses.ldbackup';self.rebuild_archive(invalid,work,manifest)
             before=self.snapshot()
             with self.assertRaisesRegex(StoreError,'verified source catalog'):restore_backup(invalid,self.root,self.close_stores)
+            self.assertEqual(self.snapshot(),before)
+
+    def test_previous_six_database_archive_initializes_wishlists_and_protects_current_gifts(self):
+        with TemporaryDirectory() as workdir:
+            work=Path(workdir);files={}
+            for name in PRE_WISHLISTS_DATABASES:
+                files[name]=work/name
+                with closing(sqlite3.connect(self.root/name)) as source,closing(sqlite3.connect(files[name])) as target:
+                    source.backup(target)
+            with closing(sqlite3.connect(files['settings.sqlite3'],isolation_level=None)) as connection:
+                connection.execute("INSERT INTO preferences VALUES('tab_order',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study']),))
+            info={name:{'sha256':file_hash(path),'records':fingerprint(path)} for name,path in files.items()}
+            archive=work/'six-files.ldbackup'
+            with ZipFile(archive,'w',ZIP_DEFLATED) as bundle:
+                bundle.writestr('manifest.json',json.dumps({'application':'LifeDashboard','format':4,'files':info}))
+                for name,path in files.items():bundle.write(path,name)
+            safety=restore_backup(archive,self.root,self.close_stores)
+            self.open_stores()
+            self.assertEqual(self.wishlists.list_profiles(),[])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study','Wishlists'])
+            self.assertEqual(self.scripture.history(1)[0]['notes'],'A reflection retained by full backup.')
+            with TemporaryDirectory() as verify:
+                validate_archive(safety,verify)
+                with closing(WishlistsStore(Path(verify)/'wishlists.sqlite3')) as store:
+                    self.assertEqual([p.name for p in store.list_profiles()],['Alice','Bob'])
+
+    def test_checksummed_wishlist_with_invalid_name_is_rejected_before_restore(self):
+        with TemporaryDirectory() as workdir:
+            work=Path(workdir);manifest=validate_archive(self.archive,work)
+            path=work/'wishlists.sqlite3'
+            with closing(sqlite3.connect(path,isolation_level=None)) as connection:
+                connection.execute("UPDATE wishlist_profiles SET name=' Alice ' WHERE name='Alice'")
+            manifest['files']['wishlists.sqlite3']={'sha256':file_hash(path),'records':fingerprint(path)}
+            invalid=self.root/'invalid-wishlist.ldbackup';self.rebuild_archive(invalid,work,manifest)
+            before=self.snapshot()
+            with self.assertRaisesRegex(StoreError,'Wishlist profile'):restore_backup(invalid,self.root,self.close_stores)
             self.assertEqual(self.snapshot(),before)
 
 

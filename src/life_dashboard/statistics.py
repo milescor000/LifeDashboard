@@ -21,7 +21,7 @@ class StatisticsPanel(QWidget):
         layout.addLayout(heading)
         controls=QHBoxLayout();controls.addWidget(label('Period'))
         self.period=QComboBox()
-        for text,key in (('Weekly','week'),('Monthly','month'),('Yearly','year'),('Up to date','up_to_date')):
+        for text,key in (('Weekly','week'),('Monthly','month'),('Yearly','year')):
             self.period.addItem(text,key)
         controls.addWidget(self.period)
         controls.addWidget(label('Date in period'))
@@ -39,7 +39,7 @@ class StatisticsPanel(QWidget):
         layout.addWidget(self.table,1)
         layout.addWidget(label('Weeks run Sunday–Saturday. Only dates from habit creation through today count.\n'
             'Period averages exclude zero/missing values; numeric units are averaged separately. Green: highest • Red: lowest • Split: both.\n'
-            'Yearly and Up to date both cover this calendar year through today. Statistics resets on January 1; original habit history is kept.',True))
+            'Yearly covers this calendar year through today. Statistics resets on January 1; original habit history is kept.',True))
         self.period.currentIndexChanged.connect(self.refresh_safely)
         self.reference.dateChanged.connect(self.refresh_safely)
 
