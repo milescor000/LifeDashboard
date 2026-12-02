@@ -173,7 +173,8 @@ class WishlistsStore(SQLiteStore):
                 raise ValueError('A category with that name already exists for this person.')
             if ident is None:
                 ident=uuid4().hex
-                self.connection.execute('INSERT INTO wishlist_categories VALUES(?,?,?,0,?)',(ident,profile.id,name,len(self.categories(profile.id))))
+                position=max((row['position'] for row in self.categories(profile.id)),default=-1)+1
+                self.connection.execute('INSERT INTO wishlist_categories VALUES(?,?,?,0,?)',(ident,profile.id,name,position))
             elif self.connection.execute('UPDATE wishlist_categories SET name=? WHERE id=? AND profile_id=?',(name,ident,profile.id)).rowcount!=1:
                 raise ConflictError('Category no longer exists. Reload lists.')
         return ident
@@ -186,6 +187,14 @@ class WishlistsStore(SQLiteStore):
             if category['is_default']:raise ValueError('Keep the default category. You can rename it.')
             if self.items(profile.id,ident):raise ValueError('Move or delete the items in this category first.')
             self.connection.execute('DELETE FROM wishlist_categories WHERE id=?',(ident,))
+
+    def reorder_categories(self,profile,ordered_ids):
+        with self.transaction():
+            self._touch(profile)
+            current=self.categories(profile.id)
+            if len(ordered_ids)!=len(current) or set(ordered_ids)!={row['id'] for row in current}:raise ValueError('Keep every category exactly once.')
+            for position,ident in enumerate(ordered_ids):
+                self.connection.execute('UPDATE wishlist_categories SET position=? WHERE id=? AND profile_id=?',(position,ident,profile.id))
 
     def items(self,profile_id,category_id=None,selected_only=False):
         sql='''SELECT i.*,c.name AS category_name FROM wishlist_items i JOIN wishlist_categories c ON c.id=i.category_id

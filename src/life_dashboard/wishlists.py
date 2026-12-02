@@ -54,7 +54,7 @@ class GiftDialog(QDialog):
 class WishlistsPanel(QWidget):
     def __init__(self,host):
         super().__init__()
-        self.host=host;self.profile=None;self.loading=False;self.budget_dirty=False
+        self.host=host;self.profile=None;self.loading=False;self.budget_dirty=False;self.restoring_categories=False
         layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0);layout.setSpacing(18)
         heading=QHBoxLayout();title=label('Wishlists');title.setObjectName('heading');heading.addWidget(title,1)
         heading.addWidget(button('Database path',lambda:QMessageBox.information(self,'Wishlists database',str(self.store.path))))
@@ -72,9 +72,13 @@ class WishlistsPanel(QWidget):
         self.add_category_button=button('Add category',self.add_category);category_controls.addWidget(self.add_category_button)
         self.rename_category_button=button('Rename category',self.rename_category);category_controls.addWidget(self.rename_category_button)
         self.delete_category_button=button('Delete category…',self.delete_category);category_controls.addWidget(self.delete_category_button)
+        self.category_left=button('‹',lambda:self.move_category(-1));self.category_left.setToolTip('Move category left')
+        self.category_right=button('›',lambda:self.move_category(1));self.category_right.setToolTip('Move category right')
+        category_controls.addWidget(self.category_left);category_controls.addWidget(self.category_right)
         category_controls.addStretch();category_controls.addWidget(button('Reload lists',lambda:self.refresh()))
         gifts_layout.addLayout(category_controls)
         self.categories=QTabWidget();self.categories.setUsesScrollButtons(True);self.categories.setMinimumHeight(180)
+        self.categories.setMovable(True);self.categories.tabBar().tabMoved.connect(self.categories_moved)
         gifts_layout.addWidget(self.categories,1)
         gifts=QHBoxLayout()
         self.add_item_button=button('Add gift',self.add_item);gifts.addWidget(self.add_item_button)
@@ -164,9 +168,10 @@ class WishlistsPanel(QWidget):
     def render_items(self):
         previous=self.categories.currentWidget()
         selected=previous.property('category_id') if previous else None
+        self.restoring_categories=True
         while self.categories.count():
             widget=self.categories.widget(0);self.categories.removeTab(0);widget.deleteLater()
-        for control in (self.add_category_button,self.rename_category_button,self.delete_category_button,
+        for control in (self.add_category_button,self.rename_category_button,self.delete_category_button,self.category_left,self.category_right,
                         self.add_item_button,self.edit_item_button,self.delete_item_button,self.budget_group):
             control.setEnabled(self.profile is not None)
         if self.profile:
@@ -182,7 +187,31 @@ class WishlistsPanel(QWidget):
                 table.cellDoubleClicked.connect(lambda *_:self.edit_item())
                 index=self.categories.addTab(table,category['name'])
                 if category['id']==selected:self.categories.setCurrentIndex(index)
+        self.restoring_categories=False
         self.render_budget()
+
+    def move_category(self,step):
+        current=self.categories.currentIndex();target=current+step
+        if 0<=target<self.categories.count():self.categories.tabBar().moveTab(current,target)
+
+    def categories_moved(self,*args):
+        if self.profile is None or self.restoring_categories:return
+        ids=[self.categories.widget(i).property('category_id') for i in range(self.categories.count())]
+        try:
+            if not self.flush():
+                self.restore_category_order();return
+            self.store.reorder_categories(self.profile,ids)
+            self.profile=self.store.get_profile(self.profile.id);self.set_status('Category order saved');self.render_budget()
+        except self.host.errors as error:
+            self.restore_category_order();self.host.show_error(error)
+
+    def restore_category_order(self):
+        self.restoring_categories=True
+        try:
+            for target,category in enumerate(self.store.categories(self.profile.id)):
+                source=next((i for i in range(self.categories.count()) if self.categories.widget(i).property('category_id')==category['id']),None)
+                if source is not None:self.categories.tabBar().moveTab(source,target)
+        finally:self.restoring_categories=False
 
     def render_budget(self):
         self.budget_table.setRowCount(0)

@@ -17,6 +17,7 @@ from .wishlists_store import WishlistsStore
 from .todo_store import TodoStore
 from .grades_store import GradesStore
 from .quotes_store import QuotesStore
+from .review_store import ReviewStore
 from .data_recovery import create_backup,restore_backup,validate_archive
 
 
@@ -52,7 +53,7 @@ class RecoveryDialog(QDialog):
         self.stores_closed=True
         if self.host.scripture.dialog is not None:self.host.scripture.dialog.reject()
         self.host.scripture_service.cancel()
-        for store in (self.host.grades_store,self.host.quotes_store,self.host.todo_store,self.host.wishlists_store,self.host.scripture_store,self.host.statistics_store,self.host.macro_store,self.host.calendar_store,self.host.store,self.host.preferences):store.close()
+        for store in (self.host.book_reviews_store,self.host.movie_reviews_store,self.host.grades_store,self.host.quotes_store,self.host.todo_store,self.host.wishlists_store,self.host.scripture_store,self.host.statistics_store,self.host.macro_store,self.host.calendar_store,self.host.store,self.host.preferences):store.close()
 
     def reopen_stores(self):
         opened=[]
@@ -69,6 +70,8 @@ class RecoveryDialog(QDialog):
             todos=TodoStore(self.root/'todos.sqlite3');opened.append(todos)
             grades=GradesStore(self.root/'grades.sqlite3');opened.append(grades)
             quotes=QuotesStore(self.root/'quotes.sqlite3');opened.append(quotes)
+            books=ReviewStore('book',self.root/'book_reviews.sqlite3');opened.append(books)
+            movies=ReviewStore('movie',self.root/'movie_reviews.sqlite3');opened.append(movies)
         except Exception:
             for store in opened:store.close()
             raise
@@ -81,6 +84,7 @@ class RecoveryDialog(QDialog):
         host.wishlists.profile=None
         host.todo_store=todos
         host.grades_store=grades;host.quotes_store=quotes
+        host.book_reviews_store=books;host.movie_reviews_store=movies
         host.calendar.store=calendar
         self.stores_closed=False
         host.tab_list.reload()

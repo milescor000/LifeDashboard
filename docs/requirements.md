@@ -1,7 +1,7 @@
 # LifeDashboard Requirements
 
 Current behavior of the Python/PySide6 Qt Widgets application on
-`feature/grades-quotes`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, and Quotes. Launch instructions are
+`feature/book-movie-reviews`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, and Movie Reviews. Launch instructions are
 in [README](../README.md); implementation choices are in [decisions](decisions.md).
 
 ## Interface and navigation
@@ -9,8 +9,17 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
 - Use a black background, white text, green accents, and readable monospaced
   styling. Keep headings identical to sidebar labels and instructions concise.
 - Remove the LIFE DASHBOARD sidebar logo; keep navigation accessible.
-- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do/Grades/Quotes to be hidden
+- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do/Grades/Quotes/Book Reviews/Movie Reviews to be hidden
   and visible tabs to be drag-reordered below Dashboard.
+- Support one level of named, expandable sidebar groups. Manage tabs → Manage
+  groups adds/renames/deletes groups, assigns tabs, and changes group order.
+  Deleting a group unassigns its tabs without deleting records or hiding tabs.
+- Each non-Dashboard tab belongs to at most one group. Keep Dashboard fixed
+  above all groups and Ungrouped as the reserved area for unassigned/new tabs.
+- Drag tabs to reorder within/between expanded groups; preserve hidden-tab
+  membership, group names/order/expanded state, and existing flat order. Opening
+  a grouped tab from Dashboard expands its group without unhiding hidden tabs.
+- Scroll the sidebar when needed while keeping Manage tabs/Backup accessible.
 - Keep Manage tabs accessible so hidden tabs can be restored. Save visibility
   and complete ordering immediately and restore them after restart.
 - Hiding a tab does not delete data or prevent Dashboard from reading it.
@@ -287,6 +296,9 @@ text on the dark menu.
 - Add a Wishlists sidebar tab with a matching page heading. Preserve existing
   saved tab order/visibility and append Wishlists to older valid orders.
 - Create named profiles for gift recipients and switch between profiles.
+- Allow drag and left/right-arrow reordering of category tabs per person; save
+  positions immediately, preserve selection, reject stale changes, and revert
+  failed moves without losing an invalid/unsaved budget draft.
 - Give every profile a General category initially. Display a separate gift table
   in each category tab. Allow adding/renaming categories and deleting empty
   non-default categories. Preserve one default category, which may be renamed.
@@ -382,6 +394,23 @@ text on the dark menu.
 - Include both new owner databases in full backup/restore and append tabs to
   older valid saved sidebar orders while preserving existing order/visibility.
 
+## Book Reviews and Movie Reviews
+
+- Provide separate tabs/headings and separate databases, initially empty.
+- Add/edit a title, required author for books only, and score from 0 to 5 in
+  exact 0.5 steps. Movie forms/tables have no author field. Require nonblank
+  titles; allow repeated titles for rereads/rewatches.
+- Store scores as integer half-point units (0–10), displaying two decimals.
+  Reject invalid values without rounding them to an allowed score.
+- Sort by case-insensitive title A–Z, score descending, or score ascending.
+  Break ties consistently by title/author/stable ID. Persist each tab's sort
+  choice in Settings; selection follows a review when sorting changes.
+- Confirm deletion; revisions protect stale edits/deletes; keep failed form
+  input available for retry. Save changes immediately.
+- Own `book_reviews.sqlite3` and `movie_reviews.sqlite3`, both schema 1.
+  Include records and UI preferences in full backup/restore. Initialize absent
+  owners in staging for older backups, retaining source and safety copies.
+
 ## Local storage and recovery
 
 ### Location and ownership
@@ -395,7 +424,7 @@ Use the stable per-user LifeDashboard directory outside the repository:
 | Linux | Absolute `$XDG_DATA_HOME/LifeDashboard`; otherwise `~/.local/share/LifeDashboard` |
 
 - Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker
-  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; global UI preferences own `settings.sqlite3`.
+  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; Book Reviews owns `book_reviews.sqlite3`; Movie Reviews owns `movie_reviews.sqlite3`; global UI preferences own `settings.sqlite3`.
   Dashboard reads these owners and has no separate database. Paths do not depend on branch, checkout, or virtual environment.
 - Each data tab's Database location button displays its file path only. No
   folder-opening action or global/sidebar location button is provided.
@@ -419,7 +448,8 @@ Each file has its own `PRAGMA user_version`.
 | To-Do 2 | `todos`: stable ID, title, priority, revision, timestamps, unique nullable Calendar event ID. Legacy completion column remains zero; completed tasks are deleted. Linked scheduling/completion and title edits use attached SQLite transactions. |
 | Grades 1 | `grade_semesters`: one active semester, retained older semesters. `grade_classes`: names, A/A− thresholds, revisions, semester links. `grade_weeks`: Sunday week key, nullable current/maximum grades in hundredths, revision. |
 | Quotes 1 | `quotes`: text, attribution, revision. `quote_day`: local selection date and quote ID with safe nulling on deletion. |
-| Settings 1 | `preferences`: JSON values for tab order, hidden tabs, and Dashboard widget order/visibility. |
+| Book Reviews 1 / Movie Reviews 1 | Independent `reviews` tables: stable ID, title, author (books required; movies empty), integer half-point score, and revision. |
+| Settings 1 | `preferences`: JSON tab order, hidden tabs, Dashboard widget layout, named tab groups/membership/expanded state, and per-review-tab sort. |
 
 Enforce foreign keys. Calendar children refer to stable event IDs; recurring
 override time NULL inherits, empty clears time, and `HH:MM` sets a time. Habit
@@ -457,11 +487,11 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
 ### Full backup and restore
 
 - Keep Backup/restore accessible in the sidebar. Create one `.ldbackup` ZIP
-  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, and settings/preferences.
+  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and settings/preferences.
 - Pause writers for coherent SQLite snapshots. Include a manifest, SHA-256
   checksums, and record fingerprints; verify before replacing a selected backup.
-- Use full-backup archive format 7 for all ten databases. Accept earlier
-  formats 1 (three files), 2 (four files), 3 (five files), 4 (six files), 5 (seven files), and 6 (eight files); initialize missing owners in
+- Use full-backup archive format 8 for all twelve databases. Accept earlier
+  formats 1 (three files), 2 (four files), 3 (five files), 4 (six files), 5 (seven files), 6 (eight files), and 7 (ten files); initialize missing owners in
   isolated staging, and rebuild derived Statistics after reopening. Preserve
   resumable restores started by older versions.
 - Validate complete archive contents, supported owner schemas, records,
