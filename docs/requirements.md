@@ -13,13 +13,22 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
   and visible tabs to be drag-reordered below Dashboard.
 - Support one level of named, expandable sidebar groups. Manage tabs → Manage
   groups adds/renames/deletes groups, assigns tabs, and changes group order.
+  Reorder whole groups by dragging sidebar headers or rows in Manage groups;
+  retain the ↑/↓ alternative. Save the order, preserving each group's members,
+  hidden tabs, and expanded/collapsed state; Dashboard stays fixed above groups.
   Deleting a group moves its tabs outside the remaining groups without deleting
   records or changing their visibility.
 - Each non-Dashboard tab belongs to at most one group. Keep Dashboard fixed
   above all groups. Show unassigned/new tabs as unindented standalone rows after
   the groups, with no heading or labeled block.
-- Drag tabs to reorder within/between expanded groups; preserve hidden-tab
-  membership, group names/order/expanded state, and existing flat order. Opening
+- The selected group's checklist contains its checked members for removal and
+  unchecked unassigned tabs for addition. Omit Dashboard and tabs assigned to
+  other groups. To move a tab between groups, remove it from the source first,
+  then add it to the destination. Reject stale attempts to take another group's
+  tab instead of silently reassigning it.
+- Drag tabs to reorder within their own group or among standalone tabs;
+  do not change membership by dragging across groups. Preserve hidden-tab
+  positions, group names/order/expanded state, and existing flat order. Opening
   a grouped tab from Dashboard expands its group without unhiding hidden tabs.
 - Scroll the sidebar when needed while keeping Manage tabs/Backup accessible.
 - Keep Manage tabs accessible so hidden tabs can be restored. Save visibility
@@ -426,6 +435,7 @@ text on the dark menu.
   Edit with Save/Cancel; saving blank text clears only that type's theme.
 - Add, view, edit, and confirm deletion of used nickname records. Each record
   contains a required Pokemon/species, required nickname, and one theme type.
+  Show Used nickname as the first table column, Pokemon / species as the second.
   For dual-type Pokemon the user chooses the theme type; changing that type
   moves only the record. Do not alter themes or other records.
 - Accept free-text species/names without requiring an online Pokedex. Allow

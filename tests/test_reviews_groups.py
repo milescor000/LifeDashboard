@@ -5,13 +5,13 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtCore import QTimer,Qt
+from PySide6.QtCore import QTimer,Qt,QPointF
 from PySide6.QtWidgets import QApplication,QMessageBox
 
 from life_dashboard.calendar_store import ConflictError,StoreError
 from life_dashboard.habit_app import HabitWindow,STYLE
 from life_dashboard.habit_store import HabitStore
-from life_dashboard.navigation import HEADER_ROLE
+from life_dashboard.navigation import HEADER_ROLE,GROUP_MIME
 from life_dashboard.navigation_groups import ManageGroups
 from life_dashboard.preferences import Preferences,TAB_IDS
 from life_dashboard.review_store import ReviewStore,rating_steps
@@ -67,6 +67,17 @@ class GroupPreferenceTests(unittest.TestCase):
             self.assertEqual(fingerprint(prefs.path),before)
             prefs.save_review_sort('book','score_desc');self.assertEqual(prefs.review_sort('movie'),'title')
             self.assertEqual(prefs.review_sort('book'),'score_desc')
+
+    def test_reordering_preserves_whole_groups_and_rejects_missing_or_duplicate_ids(self):
+        with TemporaryDirectory() as folder,closing(Preferences(Path(folder)/'settings.sqlite3')) as prefs:
+            groups=[{'id':'a','name':'Work','tabs':['Calendar','To-Do'],'expanded':True},
+                    {'id':'b','name':'Goals','tabs':['Habits'],'expanded':False}]
+            prefs.save_navigation_groups(groups);prefs.reorder_navigation_groups(['b','a'])
+            self.assertEqual(prefs.navigation_groups(),list(reversed(groups)))
+            before=fingerprint(prefs.path)
+            for order in (['a'],['a','a'],['a','missing'],['a',None]):
+                with self.assertRaises(ValueError):prefs.reorder_navigation_groups(order)
+            self.assertEqual(fingerprint(prefs.path),before)
 
 
 class ReviewGroupUITests(unittest.TestCase):
@@ -134,17 +145,92 @@ class ReviewGroupUITests(unittest.TestCase):
         self.assertEqual(set(w.tab_list.item(i).text() for i in range(w.tab_list.count())),set(TAB_IDS[1:]))
         dialog.close();dialog.deleteLater()
 
-    def test_drag_order_updates_membership_and_preserves_hidden_tabs(self):
+    def test_cross_group_tab_drag_is_rejected_without_changing_membership_or_hidden_tabs(self):
         w=self.window;groups=[{'id':'p','name':'Productivity','tabs':['Calendar','To-Do'],'expanded':True},
                              {'id':'g','name':'Goals','tabs':['Habits'],'expanded':True}]
         w.preferences.save_navigation_groups(groups);w.preferences.save_hidden_tabs(['To-Do']);w.tab_list.reload()
         row=next(i for i in range(w.tab_list.count()) if w.tab_list.item(i).text()=='Calendar')
         item=w.tab_list.takeItem(row)
         target=next(i for i in range(w.tab_list.count()) if w.tab_list.item(i).text()=='Habits')
-        w.tab_list.insertItem(target,item);self.assertTrue(w.tab_list.persist())
-        saved=w.preferences.navigation_groups();self.assertEqual(saved[0]['tabs'],['To-Do'])
-        self.assertEqual(saved[1]['tabs'],['Calendar','Habits']);self.assertEqual(w.preferences.hidden_tabs(),['To-Do'])
+        before=fingerprint(w.preferences.path);w.tab_list.insertItem(target,item)
+        with patch.object(w,'show_error') as error:self.assertFalse(w.tab_list.persist())
+        self.assertIn('remove',str(error.call_args.args[0]))
+        self.assertEqual(fingerprint(w.preferences.path),before)
+        self.assertEqual(w.preferences.navigation_groups(),groups);self.assertEqual(w.preferences.hidden_tabs(),['To-Do'])
         self.assertEqual(set(w.preferences.tab_order()),set(TAB_IDS))
+
+    def test_within_group_tab_drag_keeps_hidden_tab_positions(self):
+        w=self.window;w.preferences.save_navigation_groups([
+            {'id':'a','name':'Work','tabs':['Calendar','To-Do','Grades'],'expanded':True}])
+        w.preferences.save_hidden_tabs(['To-Do']);w.tab_list.reload()
+        row=next(i for i in range(w.tab_list.count()) if w.tab_list.item(i).text()=='Grades')
+        item=w.tab_list.takeItem(row);target=next(i for i in range(w.tab_list.count()) if w.tab_list.item(i).text()=='Calendar')
+        w.tab_list.insertItem(target,item);self.assertTrue(w.tab_list.persist())
+        self.assertEqual(w.preferences.navigation_groups()[0]['tabs'],['Grades','To-Do','Calendar'])
+
+    def test_sidebar_group_drag_moves_whole_group_with_collapsed_hidden_and_empty_groups(self):
+        w=self.window;groups=[{'id':'work','name':'Work','tabs':['Calendar','To-Do'],'expanded':True},
+                            {'id':'goals','name':'Goals','tabs':['Habits'],'expanded':False},
+                            {'id':'empty','name':'Empty','tabs':[],'expanded':True}]
+        w.preferences.save_navigation_groups(groups);w.preferences.save_hidden_tabs(['To-Do']);w.tab_list.reload()
+        before={s.path:fingerprint(s.path) for s in (w.store,w.calendar_store,w.pokemon_store)}
+        header=next(w.tab_list.item(i) for i in range(w.tab_list.count()) if w.tab_list.item(i).data(Qt.ItemDataRole.UserRole)=='goals' and w.tab_list.item(i).data(HEADER_ROLE))
+        self.assertTrue(header.flags()&Qt.ItemFlag.ItemIsDragEnabled);w.tab_list.setCurrentItem(header)
+        with patch('life_dashboard.navigation.QDrag') as drag:
+            w.tab_list.startDrag(Qt.DropAction.MoveAction)
+            mime=drag.return_value.setMimeData.call_args.args[0]
+            self.assertEqual(bytes(mime.data(GROUP_MIME)),b'goals')
+        target=next(w.tab_list.item(i) for i in range(w.tab_list.count()) if w.tab_list.item(i).data(Qt.ItemDataRole.UserRole)=='work' and w.tab_list.item(i).data(HEADER_ROLE))
+        from unittest.mock import Mock
+        event=Mock();event.mimeData.return_value=mime;event.source.return_value=w.tab_list
+        event.position.return_value=QPointF(w.tab_list.visualItemRect(target).topLeft())
+        w.tab_list.dropEvent(event);event.accept.assert_called_once()
+        self.assertEqual(w.preferences.navigation_groups(),[groups[1],groups[0],groups[2]])
+        # Dropping onto a standalone tab places the group after the other groups.
+        standalone=next(w.tab_list.item(i) for i in range(w.tab_list.count()) if w.tab_list.item(i).text()=='Pokemon')
+        event.position.return_value=QPointF(w.tab_list.visualItemRect(standalone).center())
+        w.tab_list.dropEvent(event)
+        self.assertEqual(w.preferences.navigation_groups(),[groups[0],groups[2],groups[1]])
+        self.assertEqual({path:fingerprint(path) for path in before},before)
+        self.restart();self.assertEqual(self.window.preferences.navigation_groups(),[groups[0],groups[2],groups[1]])
+        self.assertEqual(self.window.preferences.hidden_tabs(),['To-Do'])
+
+    def test_manager_group_drag_and_failed_save_restore_saved_order(self):
+        w=self.window;groups=[{'id':'a','name':'Work','tabs':['Calendar'],'expanded':True},
+                            {'id':'b','name':'Goals','tabs':['Habits'],'expanded':False}]
+        w.preferences.save_navigation_groups(groups);dialog=ManageGroups(w)
+        item=dialog.groups.takeItem(1);dialog.groups.insertItem(0,item);dialog.groups.setCurrentRow(0)
+        dialog.groups.order_changed.emit()
+        self.assertEqual(w.preferences.navigation_groups(),list(reversed(groups)));self.assertEqual(dialog.selected_id(),'b')
+        item=dialog.groups.takeItem(1);dialog.groups.insertItem(0,item)
+        with patch.object(w.preferences,'reorder_navigation_groups',side_effect=OSError('disk unavailable')),patch('life_dashboard.navigation_groups.QMessageBox.warning'):
+            dialog.groups.order_changed.emit()
+        self.assertEqual([dialog.groups.item(i).data(Qt.ItemDataRole.UserRole) for i in range(2)],['b','a'])
+        self.assertEqual(w.preferences.navigation_groups(),list(reversed(groups)))
+        dialog.close();dialog.deleteLater()
+
+    def test_manager_lists_only_own_and_unassigned_tabs_and_requires_removal_before_reassignment(self):
+        w=self.window;w.preferences.save_navigation_groups([
+            {'id':'a','name':'Work','tabs':['Calendar','To-Do'],'expanded':True},
+            {'id':'b','name':'Goals','tabs':['Habits'],'expanded':True}])
+        w.preferences.save_hidden_tabs(['To-Do']);dialog=ManageGroups(w)
+        names=lambda:[dialog.tabs.item(i).text() for i in range(dialog.tabs.count())]
+        self.assertNotIn('Habits',names());self.assertIn('Calendar',names());self.assertNotIn('Dashboard',names())
+        dialog.groups.setCurrentRow(1);self.assertNotIn('Calendar',names());self.assertNotIn('To-Do',names())
+        dialog.groups.setCurrentRow(0)
+        next(dialog.tabs.item(i) for i in range(dialog.tabs.count()) if dialog.tabs.item(i).text()=='Calendar').setCheckState(Qt.CheckState.Unchecked)
+        dialog.groups.setCurrentRow(1);self.assertIn('Calendar',names())
+        next(dialog.tabs.item(i) for i in range(dialog.tabs.count()) if dialog.tabs.item(i).text()=='Calendar').setCheckState(Qt.CheckState.Checked)
+        saved=w.preferences.navigation_groups()
+        self.assertEqual(saved[0]['tabs'],['To-Do']);self.assertEqual(saved[1]['tabs'],['Habits','Calendar'])
+        # An already-open checklist cannot steal a tab assigned elsewhere later.
+        stale=next(dialog.tabs.item(i) for i in range(dialog.tabs.count()) if dialog.tabs.item(i).text()=='Quotes')
+        saved[0]['tabs'].append('Quotes');w.preferences.save_navigation_groups(saved)
+        with patch('life_dashboard.navigation_groups.QMessageBox.warning') as warning:stale.setCheckState(Qt.CheckState.Checked)
+        warning.assert_called_once();self.assertEqual(w.preferences.navigation_groups(),saved)
+        self.assertNotIn('Quotes',names());self.assertEqual(w.preferences.hidden_tabs(),['To-Do'])
+        dialog.close();dialog.deleteLater();self.restart()
+        self.assertEqual(self.window.preferences.navigation_groups(),saved)
 
     def test_standalone_tabs_have_no_heading_and_reordering_keeps_them_outside_groups(self):
         w=self.window

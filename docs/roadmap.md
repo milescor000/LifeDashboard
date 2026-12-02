@@ -183,8 +183,12 @@ review steps are in [README](../README.md).
   group ordering, persistent collapse state, and standalone unassigned tabs
   without a heading. Deleting a group keeps its tabs outside remaining groups,
   preserving saved records and visibility.
-- [x] Drag tab ordering between expanded groups; Dashboard fixed above groups;
-  hidden membership retained and navigation controls accessible when scrolling.
+- [x] Drag whole groups in the sidebar and Manage groups, keeping memberships,
+  hidden tabs, and collapse states intact; retain ↑/↓ ordering as an alternative.
+- [x] Checklists omit tabs belonging to other groups; moving tabs requires
+  removing from their current group before adding to the destination. Individual
+  tab dragging reorders only within the same group or among standalone tabs.
+  Dashboard stays fixed and navigation controls remain accessible when scrolling.
 - [x] Per-person Wishlists category drag/arrow reordering, persistent positions,
   preserved selection, and rollback of failed moves without losing budget drafts.
 - [x] Thirteen-file backup format 9, older-format compatibility, and validation of
@@ -196,6 +200,8 @@ review steps are in [README](../README.md).
   types, independent multiline themes, and empty personal collections.
 - [x] Used nickname records include Pokemon/species and one selected theme type;
   add/edit/move records, confirm deletion, and retain separate repeated names.
+- [x] Show nickname first and Pokemon/species second in the table, preserving
+  saved records, edit/delete selection, and existing sort order.
 - [x] Immediate saves to independent schema-1 `pokemon.sqlite3`, revision guards,
   failed-save draft retention, and saved sidebar compatibility.
 - [x] Thirteen-file backup format 9; older formats 1–8 initialize an empty

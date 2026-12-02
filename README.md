@@ -359,7 +359,8 @@ Use this tab as a nickname notebook for your **Pokemon Unbound** playthrough.
   Names are free text; there is no online Pokedex dependency.
 - Select a record to edit or delete it with confirmation; double-click also
   edits. Editing its type moves that record, leaving both type themes intact.
-  Records sort by Pokemon/species and then nickname, ignoring case. Repeated
+  The table shows **Used nickname** first and **Pokemon / species** second.
+  Records still sort by Pokemon/species and then nickname, ignoring case. Repeated
   names are allowed and keep separate records.
 - Themes and nickname records survive restarting in `pokemon.sqlite3`, schema 1,
   and are included in full backup/restore. Failed saves keep the form input;
@@ -371,16 +372,22 @@ Dashboard stays visible and first. Drag visible tabs below it to reorder.
 **Manage tabs** shows/hides tabs and opens **Manage groups…**. Hiding a tab keeps
 its data, and Dashboard links can still open it without changing its visibility.
 
-In Manage groups, add a named group, select it, and check the tabs to include.
-Assigning a tab moves it from its previous group. Rename groups, use ↑/↓ to
-reorder groups, or delete a group with confirmation; its tabs remain outside the
+In Manage groups, add a named group and select it. Its checked tabs are members
+you can remove; unchecked tabs are unassigned and available to add. Tabs in
+other groups do not appear. To move a tab, uncheck it in its current group first,
+then select the destination group and check the now-available tab.
+Rename groups, drag them or use ↑/↓ to reorder, or delete a group with
+confirmation; its tabs remain outside the
 remaining groups and all saved data remains. Unassigned tabs, including newly
 added tabs, appear as standalone rows after the groups, without a heading or
 indentation. Previously hidden tabs stay hidden. Dashboard cannot be assigned
 to a group.
 
-Click a group header to expand/collapse it. Drag tabs within or between expanded
-groups, or use the manager to assign them. Names, membership, group order, and
+Click a sidebar group header to expand/collapse it, or drag the header above or
+below another group to move the whole group. Its tabs stay attached, including
+hidden tabs and collapsed contents. Drag individual tabs to reorder within their
+current group, or reorder standalone tabs among themselves. Changing membership
+uses the remove-then-add steps in Manage groups. Names, membership, group order, and
 collapsed state persist in `settings.sqlite3`, alongside hidden tabs, flat order,
 review sorting, and Dashboard layout. Opening a grouped tab from Dashboard
 expands its group when needed. The sidebar scrolls if expanded groups exceed the
@@ -543,6 +550,11 @@ To review the review tabs, add books and movies with scores 0.00, 3.50, and 5.00
 try all three sorts, edit a score, cancel/confirm deletion, and restart. Open
 Manage tabs → Manage groups to create Productivity and Goals groups, assign
 Calendar/To-Do and Habits/Statistics, and test collapsing, renaming, and deletion.
+Drag groups in both the sidebar and Manage groups; restart to check saved order
+and unchanged membership/collapse state. Select a different group and confirm
+assigned tabs are absent, then remove a tab from its original group and add it
+to the destination group. Dragging a tab directly between groups should leave
+its membership unchanged and explain the remove-first flow.
 Leave some tabs unassigned: they should appear below the groups with no heading.
 Delete one group while another remains; its visible tabs should stay available
 outside that group. Reorder standalone tabs and restart to confirm their order
@@ -553,7 +565,8 @@ Full backup/restore now uses format 9 with thirteen files and accepts older form
 1–8; Pokemon/review data and all grouping/category/sort preferences are included.
 
 To review Pokemon, choose Fire and save a theme, add a Pokemon/species and used
-nickname, then switch to Water and confirm its theme and list remain separate.
+nickname, and confirm nickname is the first column and species the second.
+Switch to Water and confirm its theme and list remain separate.
 Edit a nickname, move it to another type, and try canceling and confirming a
 deletion. Restart to verify themes and records remain. Create a full backup,
 make a change, and restore it to verify Pokemon data and other tabs together.

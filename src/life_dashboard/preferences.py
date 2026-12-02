@@ -85,6 +85,12 @@ class Preferences(SQLiteStore):
     def save_navigation_groups(self,groups):
         self.validate_groups(groups);self._save('navigation_groups',groups)
 
+    def reorder_navigation_groups(self,order):
+        groups=self.navigation_groups();by_id={group['id']:group for group in groups}
+        if not isinstance(order,list) or len(order)!=len(groups) or any(not isinstance(ident,str) for ident in order) or set(order)!=set(by_id):
+            raise ValueError('The groups changed during reordering. Reload and try again.')
+        self.save_navigation_groups([by_id[ident] for ident in order])
+
     def save_navigation(self,order,groups):
         self.validate_groups(groups)
         if len(order)!=len(TAB_IDS) or set(order)!=set(TAB_IDS) or order[0]!='Dashboard':raise ValueError('Dashboard stays first; keep every tab once.')

@@ -81,7 +81,7 @@ class PokemonPanel(QWidget):
         self.delete_button = button('Delete nickname…', self.delete)
         for control in (self.add_button, self.edit_button, self.delete_button): actions.addWidget(control)
         actions.addStretch(); actions.addWidget(button('Reload', self.refresh)); layout.addLayout(actions)
-        self.table = QTableWidget(0, 2); self.table.setHorizontalHeaderLabels(['Pokemon / species', 'Used nickname'])
+        self.table = QTableWidget(0, 2); self.table.setHorizontalHeaderLabels(['Used nickname', 'Pokemon / species'])
         self.table.verticalHeader().hide(); self.table.setWordWrap(False)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -113,7 +113,7 @@ class PokemonPanel(QWidget):
         self.entries = self.store.list_nicknames(self.pokemon_type())
         self.table.setRowCount(len(self.entries))
         for row, entry in enumerate(self.entries):
-            for column, value in enumerate((entry.pokemon, entry.nickname)):
+            for column, value in enumerate((entry.nickname, entry.pokemon)):
                 item = QTableWidgetItem(value); item.setToolTip(value); self.table.setItem(row, column, item)
             if selected and selected.id == entry.id: self.table.selectRow(row)
         self.empty.setText(f'No nicknames recorded for {theme.pokemon_type} yet. Add a used nickname to start.' if not self.entries

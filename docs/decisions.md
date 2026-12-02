@@ -17,6 +17,8 @@ contains launch and usage instructions.
 | Dashboard quote | Always above the configurable widgets; random saved quote stable for the local day/restart; empty state and Open Quotes |
 | Dashboard widgets | Combined Study Time, Week calendar, and bordered To-Do card (first five tasks); Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
 | Sidebar groups | One level of named expandable groups; Dashboard fixed above; unassigned tabs appear outside groups without a heading or indentation; create/rename/delete/assign/reorder in Manage groups; deleting a group leaves its tabs standalone and preserves data/visibility |
+| Group ordering | Drag sidebar group headers or Manage groups rows to reorder whole groups; ↑/↓ remains available; preserve contents, hidden membership, and collapse state |
+| Group assignment | Checklist shows the selected group's members for removal and only unassigned tabs for adding; remove from the current group before adding elsewhere; individual tab dragging only reorders within its existing group or standalone tabs |
 | Saved layout | Tab visibility/order/grouping, group expansion, review sorts, and widget visibility/order persist in application settings |
 | Number presentation | Measurements, numeric targets/totals, and percentages display two decimals; dates and structural counts retain normal formatting; stored precision is preserved |
 
@@ -206,7 +208,7 @@ contains launch and usage instructions.
 | Scope | Pokemon Unbound nickname notebook; sidebar and heading both Pokemon; initially empty personal data |
 | Types | All 18 standard Pokemon types, each with an independent multiline nickname theme |
 | Records | Free-text Pokemon/species and used nickname, assigned to one chosen theme type; user chooses for dual types; repeated names are separate records |
-| Management | Save/Cancel theme editor; add/edit records, change their type, and confirm deletion; sort by case-insensitive species/nickname and stable ID |
+| Management | Save/Cancel theme editor; add/edit records, change their type, and confirm deletion; table columns Used nickname then Pokemon / species; retain sorting by case-insensitive species/nickname and stable ID |
 | Data safety | Immediate saves, stable record IDs, revision conflict protection, retained failed form drafts; deleting a record leaves all themes intact |
 | Ownership | `pokemon.sqlite3`, independent schema 1; no changes to existing owner schemas; append tab to saved orders while preserving visibility/groups |
 | Recovery | Thirteen-file archive format 9 includes Pokemon; formats 1–8 supported with empty missing owners in staging and a verified full pre-restore safety copy |
