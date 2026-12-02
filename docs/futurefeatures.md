@@ -22,3 +22,5 @@ Ideas for tabs to be implemented later on.
 ## Book Reviews
 ## Movie Reviews
 ## Animals
+## Shopping List
+## Recipes
