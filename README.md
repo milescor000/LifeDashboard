@@ -1,9 +1,9 @@
 # LifeDashboard
 
 LifeDashboard is a local desktop app built with Python, PySide6, and Qt Widgets.
-The `feature/grades-quotes` prototype has ten tabs: **Dashboard**, **Calendar**,
-**Habits**, **Macro Tracker**, **Statistics**, **Scripture Study**, **Wishlists**, **To-Do**, **Grades**, and **Quotes**. It saves calendar entries, habit history, food
-logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, wishlists, to-dos, weekly grades, quotes, and interface preferences locally.
+The `feature/book-movie-reviews` prototype has twelve tabs: **Dashboard**, **Calendar**,
+**Habits**, **Macro Tracker**, **Statistics**, **Scripture Study**, **Wishlists**, **To-Do**, **Grades**, **Quotes**, **Book Reviews**, and **Movie Reviews**. It saves calendar entries, habit history, food
+logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, wishlists, to-dos, weekly grades, quotes, book/movie reviews, and interface preferences locally.
 The interface uses a black background, white text, green accents, and monospaced
 text.
 
@@ -27,7 +27,7 @@ If the environment already exists, reuse it and run the last two commands.
 After replacing or moving the source folder, repeat the install command from
 that folder. Keep the application-data directory described below.
 
-For this prototype, download the ZIP from `feature/grades-quotes`, extract it
+For this prototype, download the ZIP from `feature/book-movie-reviews`, extract it
 to a new folder, and run the install command from the folder containing
 `pyproject.toml`. An editable installation points to that specific folder;
 downloading a different ZIP alone does not change which copy Python runs.
@@ -234,6 +234,8 @@ backups but has no editor in the interface.
 
 - **Add person** creates a named profile for a gift recipient. Choose a person
   from the dropdown to switch between their lists.
+- Drag category tabs or use **‹ / ›** to reorder them. The selected category
+  stays selected, and each person's order is saved independently.
 - Each person starts with a **General** category. Add category tabs to organize
   their gifts, rename categories, and delete empty categories. Keep the default
   category; it can be renamed. Move gifts between categories using **Edit gift**.
@@ -328,11 +330,42 @@ backups but has no editor in the interface.
   displayed text. Deleting today's quote chooses another saved quote, or shows
   the empty state if none remain. Saved quotes and selection are backed up.
 
+### Book Reviews and Movie Reviews
+
+These are separate sidebar tabs and independent saved collections, empty initially.
+
+- **Add review** records a title and a score from 0.00 to 5.00 in steps of 0.50.
+  Book Reviews also requires an author. Movie Reviews has no author input/column.
+- Choose **Title A–Z**, **Score high to low**, or **Score low to high**. Sorting
+  uses the numeric score, and each tab remembers its own choice after restart.
+  Equal scores use title/author/ID as consistent tie-breakers; titles ignore case.
+  Both tabs use a fully bordered sort dropdown with an inset arrow.
+- Select a review to edit it or delete it with confirmation. Double-click a row
+  to edit. Forms retain input if saving fails; stale edits do not overwrite data.
+- Repeated titles are allowed so separate readings/viewings can be logged.
+- Books use `book_reviews.sqlite3`; movies use `movie_reviews.sqlite3`. Both are
+  schema 1 and included in the full backup/restore flow.
+
 ### Sidebar and saved preferences
 
 Dashboard stays visible and first. Drag visible tabs below it to reorder.
-**Manage tabs** shows/hides them and remains accessible when all other tabs are hidden. Hiding a tab preserves its data; Dashboard links can still open its
-section. Tab visibility/order and Dashboard layout survive restart.
+**Manage tabs** shows/hides tabs and opens **Manage groups…**. Hiding a tab keeps
+its data, and Dashboard links can still open it without changing its visibility.
+
+In Manage groups, add a named group, select it, and check the tabs to include.
+Assigning a tab moves it from its previous group. Rename groups, use ↑/↓ to
+reorder groups, or delete a group with confirmation; its tabs remain outside the
+remaining groups and all saved data remains. Unassigned tabs, including newly
+added tabs, appear as standalone rows after the groups, without a heading or
+indentation. Previously hidden tabs stay hidden. Dashboard cannot be assigned
+to a group.
+
+Click a group header to expand/collapse it. Drag tabs within or between expanded
+groups, or use the manager to assign them. Names, membership, group order, and
+collapsed state persist in `settings.sqlite3`, alongside hidden tabs, flat order,
+review sorting, and Dashboard layout. Opening a grouped tab from Dashboard
+expands its group when needed. The sidebar scrolls if expanded groups exceed the
+window height; Manage tabs and Backup/restore stay accessible.
 
 ## Local data
 
@@ -353,9 +386,11 @@ section. Tab visibility/order and Dashboard layout survive restart.
 | `todos.sqlite3` | Active tasks, priority, revisions, and Calendar event links | 2 |
 | `grades.sqlite3` | Semesters, permanent class definitions, weekly grades, and A/A− thresholds | 1 |
 | `quotes.sqlite3` | Quotes, optional attribution, and stable daily selection | 1 |
-| `settings.sqlite3` | Tab visibility/order and Dashboard layout | 1 |
+| `book_reviews.sqlite3` | Book titles, authors, half-point scores, and revisions | 1 |
+| `movie_reviews.sqlite3` | Movie titles, half-point scores, and revisions | 1 |
+| `settings.sqlite3` | Tab visibility/order/groups, review sorts, and Dashboard layout | 1 |
 
-Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, and Quotes each have a **Database path** button that
+Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, and Movie Reviews each have a **Database path** button that
 displays only its file path. Dashboard reads the databases and has no separate database.
 Print all locations without opening or creating files:
 
@@ -373,7 +408,7 @@ for schemas and compatibility details.
 
 Use **Backup/restore** in the sidebar:
 
-1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, and settings/preferences. The completed archive is verified before it replaces
+1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and settings/preferences. The completed archive is verified before it replaces
    an existing selected backup file.
 2. **Restore full backup…** validates the selected archive and asks for
    confirmation. Close other LifeDashboard instances first. The app creates a
@@ -408,8 +443,8 @@ and switch all three periods; select an earlier week/month this year. Confirm th
 food-name column is widest in Macro Tracker, then restart to check saved data.
 The automated checks simulate the annual reset using disposable databases.
 
-Full backups include ten databases (archive format 7). Older three-, four-,
-five-, six-, seven-, and eight-database backups remain supported; missing owners are initialized in staging.
+Full backups include twelve databases (archive format 8). Older three-, four-,
+five-, six-, seven-, eight-, and ten-database backups remain supported; missing owners are initialized in staging.
 Restoring an older backup replaces all current tab data, including Scripture
 notes, wishlists, grades, or quotes absent from that backup, after making a full
 safety backup of current data.
@@ -459,8 +494,8 @@ first five. Schedule a task for tomorrow; confirm it remains in To-Do and appear
 once in brown on Calendar. Schedule it again and verify the event moves rather
 than duplicates. Complete one linked task in Calendar and another in To-Do; both
 records should disappear in either case. Restart to check saved priorities/links.
-There is no completed-task history. Full backup/restore includes ten databases
-(format 7) and supports both To-Do schema versions. Schema-1 archives upgrade in
+There is no completed-task history. Full backup/restore includes twelve databases
+(format 8) and supports both To-Do schema versions. Schema-1 archives upgrade in
 staging and retain their source archive; restoring removes old completed history
 under the current rules and retains a full safety backup of current data first.
 
@@ -481,5 +516,18 @@ remain. Sunday opens a blank week; comparison appears once both this week and
 last week have values. Cancel New Semester first, then confirm only when ready.
 For Quotes, add two quotes, edit one, and restart to confirm today's Dashboard
 selection remains stable. Delete the selected daily quote to check replacement.
-Full backups now use format 7 with ten databases; previous formats 1–6 are accepted
+Full backups now use format 8 with twelve databases; previous formats 1–7 are accepted
 through isolated staging and retain a full safety backup before restoration.
+
+To review this branch, add book and movie reviews with scores 0.00, 3.50, and 5.00;
+try all three sorts, edit a score, cancel/confirm deletion, and restart. Open
+Manage tabs → Manage groups to create Productivity and Goals groups, assign
+Calendar/To-Do and Habits/Statistics, and test collapsing, renaming, and deletion.
+Leave some tabs unassigned: they should appear below the groups with no heading.
+Delete one group while another remains; its visible tabs should stay available
+outside that group. Reorder standalone tabs and restart to confirm their order
+and group membership. Open each review sort dropdown and check the complete
+border, visible arrow, all three choices, and saved selection after restarting.
+In Wishlists, drag or arrow-move categories for two different people and restart.
+Full backup/restore now uses format 8 with twelve files and accepts older formats
+1–7; review data and all grouping/category/sort preferences are included.

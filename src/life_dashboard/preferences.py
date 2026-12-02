@@ -3,7 +3,7 @@ import json
 from .calendar_store import StoreError, database_path
 from .sqlite_store import SQLiteStore
 
-TAB_IDS = ('Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do','Grades','Quotes')
+TAB_IDS = ('Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews')
 
 
 class Preferences(SQLiteStore):
@@ -27,7 +27,7 @@ class Preferences(SQLiteStore):
         if row is None:
             return list(TAB_IDS)
         order = json.loads(row[0])
-        if (isinstance(order,list) and len(order) in (3,4,5,6,7,8,9)
+        if (isinstance(order,list) and len(order) in (3,4,5,6,7,8,9,10,11)
                 and all(isinstance(name,str) for name in order)
                 and set(order)==set(TAB_IDS[:len(order)]) and order[0]=='Dashboard'):
             order=order+list(TAB_IDS[len(order):])
@@ -60,6 +60,48 @@ class Preferences(SQLiteStore):
         if any(t not in TAB_IDS[1:] for t in hidden) or len(set(hidden))!=len(hidden):
             raise ValueError('Dashboard must remain visible.')
         self._save('hidden_tabs',list(hidden))
+
+    def navigation_groups(self):
+        groups=self._value('navigation_groups',[])
+        try:self.validate_groups(groups)
+        except ValueError as error:raise StoreError('Invalid saved tab groups; settings were not reset.') from error
+        return groups
+
+    @staticmethod
+    def validate_groups(groups):
+        if not isinstance(groups,list):raise ValueError('Invalid tab groups.')
+        ids=set();names=set();tabs=set()
+        for group in groups:
+            if (not isinstance(group,dict) or set(group)!={'id','name','tabs','expanded'}
+                    or not isinstance(group['id'],str) or not group['id'] or group['id'] in ids
+                    or not isinstance(group['name'],str) or not group['name'].strip() or group['name']!=group['name'].strip()
+                    or group['name'].casefold() in names or group['name'].casefold()=='ungrouped'
+                    or not isinstance(group['tabs'],list) or any(not isinstance(t,str) or t not in TAB_IDS[1:] for t in group['tabs'])
+                    or len(set(group['tabs']))!=len(group['tabs']) or tabs.intersection(group['tabs'])
+                    or type(group['expanded']) is not bool):
+                raise ValueError('Use unique group names and assign each non-Dashboard tab to at most one group. Ungrouped is reserved.')
+            ids.add(group['id']);names.add(group['name'].casefold());tabs.update(group['tabs'])
+
+    def save_navigation_groups(self,groups):
+        self.validate_groups(groups);self._save('navigation_groups',groups)
+
+    def save_navigation(self,order,groups):
+        self.validate_groups(groups)
+        if len(order)!=len(TAB_IDS) or set(order)!=set(TAB_IDS) or order[0]!='Dashboard':raise ValueError('Dashboard stays first; keep every tab once.')
+        with self.transaction():
+            for key,value in (('tab_order',order),('navigation_groups',groups)):
+                self.connection.execute('INSERT INTO preferences VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,json.dumps(value)))
+
+    def review_sort(self,kind):
+        sorts=self._value('review_sort',{})
+        if not isinstance(sorts,dict) or any(k not in ('book','movie') or v not in ('title','score_desc','score_asc') for k,v in sorts.items()):
+            raise StoreError('Invalid saved review sort order; settings were not reset.')
+        if kind not in ('book','movie'):raise ValueError('Choose a review tab.')
+        return sorts.get(kind,'title')
+
+    def save_review_sort(self,kind,sort):
+        if kind not in ('book','movie') or sort not in ('title','score_desc','score_asc'):raise ValueError('Choose a review sort order.')
+        self.review_sort(kind);sorts=self._value('review_sort',{});sorts[kind]=sort;self._save('review_sort',sorts)
 
     def dashboard_layout(self):
         layout=self._value('dashboard_layout',[{'id':key,'visible':True} for key in WIDGET_IDS])

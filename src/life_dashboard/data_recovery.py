@@ -21,6 +21,7 @@ from .wishlists_store import WishlistsStore
 from .todo_store import TodoStore
 from .grades_store import GradesStore
 from .quotes_store import QuotesStore
+from .review_store import ReviewStore
 from .preferences import Preferences
 from .storage_migration import fingerprint, sync_directory, write_manifest
 
@@ -30,7 +31,8 @@ PRE_SCRIPTURE_DATABASES=PRE_STATISTICS_DATABASES+('statistics.sqlite3',)
 PRE_WISHLISTS_DATABASES=PRE_SCRIPTURE_DATABASES+('scripture_study.sqlite3',)
 PRE_TODO_DATABASES=PRE_WISHLISTS_DATABASES+('wishlists.sqlite3',)
 PRE_GRADES_QUOTES_DATABASES=PRE_TODO_DATABASES+('todos.sqlite3',)
-DATABASES=PRE_GRADES_QUOTES_DATABASES+('grades.sqlite3','quotes.sqlite3')
+PRE_REVIEW_DATABASES=PRE_GRADES_QUOTES_DATABASES+('grades.sqlite3','quotes.sqlite3')
+DATABASES=PRE_REVIEW_DATABASES+('book_reviews.sqlite3','movie_reviews.sqlite3')
 MAX_BYTES=512*1024*1024
 
 
@@ -62,6 +64,7 @@ def validate_owner(name,path):
               'todos.sqlite3':{'todos'},
               'grades.sqlite3':{'grade_semesters','grade_classes','grade_weeks'},
               'quotes.sqlite3':{'quotes','quote_day'},
+              'book_reviews.sqlite3':{'reviews'},'movie_reviews.sqlite3':{'reviews'},
               'settings.sqlite3':{'preferences'}}
     if tables!=expected[name]:raise StoreError(f'Unrecognized tables in {name}.')
     if name=='calendar.sqlite3':
@@ -130,7 +133,7 @@ def validate_owner(name,path):
     elif name=='settings.sqlite3':
         store=Preferences(path)
         try:
-            store.tab_order();store.hidden_tabs();store.dashboard_layout()
+            store.tab_order();store.hidden_tabs();store.dashboard_layout();store.navigation_groups();store.review_sort('book');store.review_sort('movie')
             for row in store.connection.execute('SELECT value FROM preferences'):json.loads(row[0])
         finally:store.close()
     elif name=='todos.sqlite3':
@@ -141,6 +144,11 @@ def validate_owner(name,path):
     elif name in ('grades.sqlite3','quotes.sqlite3'):
         if version!=1:raise StoreError(f'Unsupported {name} backup version.')
         store=GradesStore(path) if name=='grades.sqlite3' else QuotesStore(path)
+        try:store.validate()
+        finally:store.close()
+    elif name in ('book_reviews.sqlite3','movie_reviews.sqlite3'):
+        if version!=1:raise StoreError('Unsupported Reviews backup version.')
+        store=ReviewStore('book' if name=='book_reviews.sqlite3' else 'movie',path)
         try:store.validate()
         finally:store.close()
     else:raise StoreError('Unknown backup owner.')
@@ -162,7 +170,7 @@ def validate_archive(archive,directory):
             if bundle.getinfo('manifest.json').file_size>65536:raise StoreError('Invalid backup manifest.')
             manifest=json.loads(bundle.read('manifest.json'))
             fmt=manifest.get('format') if isinstance(manifest,dict) else None
-            archive_databases=DATABASES if fmt==7 else PRE_GRADES_QUOTES_DATABASES if fmt==6 else PRE_TODO_DATABASES if fmt==5 else PRE_WISHLISTS_DATABASES if fmt==4 else PRE_SCRIPTURE_DATABASES if fmt==3 else PRE_STATISTICS_DATABASES if fmt==2 else LEGACY_DATABASES if fmt==1 else ()
+            archive_databases=DATABASES if fmt==8 else PRE_REVIEW_DATABASES if fmt==7 else PRE_GRADES_QUOTES_DATABASES if fmt==6 else PRE_TODO_DATABASES if fmt==5 else PRE_WISHLISTS_DATABASES if fmt==4 else PRE_SCRIPTURE_DATABASES if fmt==3 else PRE_STATISTICS_DATABASES if fmt==2 else LEGACY_DATABASES if fmt==1 else ()
             if (not isinstance(manifest,dict) or manifest.get('application')!='LifeDashboard'
                     or names!=set(archive_databases)|{'manifest.json'}
                     or not isinstance(manifest.get('files'),dict) or set(manifest['files'])!=set(archive_databases)):
@@ -199,6 +207,9 @@ def validate_archive(archive,directory):
             if fmt in (1,2,3,4,5,6):
                 grades=GradesStore(directory/'grades.sqlite3');grades.close()
                 quotes=QuotesStore(directory/'quotes.sqlite3');quotes.close()
+            if fmt in (1,2,3,4,5,6,7):
+                for kind in ('book','movie'):
+                    reviews=ReviewStore(kind,directory/f'{kind}_reviews.sqlite3');reviews.close()
             with closing(sqlite3.connect(directory/'todos.sqlite3')) as links:
                 links.execute('ATTACH DATABASE ? AS calendar_db',(str(directory/'calendar.sqlite3'),))
                 if links.execute('''SELECT 1 FROM todos t LEFT JOIN calendar_db.calendar_events c ON c.id=t.calendar_event_id
@@ -237,7 +248,7 @@ def create_backup(directory,destination,*,_locked=False):
                 with closing(sqlite3.connect(path)) as reader,closing(sqlite3.connect(snapshot)) as target:
                     reader.backup(target)
                 files[name]={'sha256':file_hash(snapshot),'records':fingerprint(snapshot)}
-            manifest={'application':'LifeDashboard','format':7,'created_at':datetime.now(timezone.utc).isoformat(),'files':files}
+            manifest={'application':'LifeDashboard','format':8,'created_at':datetime.now(timezone.utc).isoformat(),'files':files}
             with ZipFile(temporary,'w',ZIP_DEFLATED) as bundle:
                 bundle.writestr('manifest.json',json.dumps(manifest,indent=2))
                 for name in DATABASES:bundle.write(work/name,name)
@@ -254,7 +265,7 @@ def create_backup(directory,destination,*,_locked=False):
 def _finish_restore(directory,manifest_path,manifest):
     file_names=set(manifest.get('files',{})) if isinstance(manifest,dict) and isinstance(manifest.get('files'),dict) else set()
     if (not isinstance(manifest,dict) or manifest.get('format')!=1 or manifest.get('phase')!='prepared'
-            or file_names not in (set(DATABASES),set(PRE_GRADES_QUOTES_DATABASES),set(PRE_TODO_DATABASES),set(PRE_WISHLISTS_DATABASES),set(PRE_SCRIPTURE_DATABASES),set(PRE_STATISTICS_DATABASES),set(LEGACY_DATABASES))):
+            or file_names not in (set(DATABASES),set(PRE_REVIEW_DATABASES),set(PRE_GRADES_QUOTES_DATABASES),set(PRE_TODO_DATABASES),set(PRE_WISHLISTS_DATABASES),set(PRE_SCRIPTURE_DATABASES),set(PRE_STATISTICS_DATABASES),set(LEGACY_DATABASES))):
         raise StoreError('Unrecognized restore state; data was not reset.')
     safety=directory/manifest['safety_backup']
     if safety.name!=manifest['safety_backup'] or not safety.is_file() or file_hash(safety)!=manifest['safety_hash']:
@@ -299,7 +310,7 @@ def resume_restore(directory):
         if not isinstance(manifest,dict) or manifest.get('format')!=1:raise StoreError('Unrecognized restore state.')
         if manifest.get('phase')=='complete':
             files=manifest.get('files',{})
-            if not isinstance(files,dict) or set(files) not in (set(DATABASES),set(PRE_GRADES_QUOTES_DATABASES),set(PRE_TODO_DATABASES),set(PRE_WISHLISTS_DATABASES),set(PRE_SCRIPTURE_DATABASES),set(PRE_STATISTICS_DATABASES),set(LEGACY_DATABASES)):
+            if not isinstance(files,dict) or set(files) not in (set(DATABASES),set(PRE_REVIEW_DATABASES),set(PRE_GRADES_QUOTES_DATABASES),set(PRE_TODO_DATABASES),set(PRE_WISHLISTS_DATABASES),set(PRE_SCRIPTURE_DATABASES),set(PRE_STATISTICS_DATABASES),set(LEGACY_DATABASES)):
                 raise StoreError('Unrecognized completed restore state.')
             if any(not (directory/name).exists() for name in files):
                 raise StoreError('A restored database is missing. No empty replacement was created.')

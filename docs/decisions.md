@@ -1,7 +1,7 @@
 # Project Decisions
 
-Implemented choices for the Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, and Quotes app
-on `feature/grades-quotes`.
+Implemented choices for the Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, and Movie Reviews app
+on `feature/book-movie-reviews`.
 [Requirements](requirements.md) describe the current behavior; [README](../README.md)
 contains launch and usage instructions.
 
@@ -11,12 +11,13 @@ contains launch and usage instructions.
 |---|---|
 | Platform | Local desktop application using Python 3.10+, PySide6, and Qt Widgets |
 | Appearance | Black background, white text, green accents, readable monospaced styling, and concise labels |
-| Tab headings | Exactly Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, and Quotes, matching their sidebar labels |
+| Tab headings | Exactly Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, and Movie Reviews, matching their sidebar labels |
 | Sidebar | No LIFE DASHBOARD logo; Dashboard remains visible and first; other tabs can be hidden and drag-reordered; Manage tabs remains accessible |
 | Dashboard header | Local date and live 12-hour AM/PM clock, independent of widget visibility |
 | Dashboard quote | Always above the configurable widgets; random saved quote stable for the local day/restart; empty state and Open Quotes |
 | Dashboard widgets | Combined Study Time, Week calendar, and bordered To-Do card (first five tasks); Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
-| Saved layout | Tab visibility/order and widget visibility/order persist in application settings |
+| Sidebar groups | One level of named expandable groups; Dashboard fixed above; unassigned tabs appear outside groups without a heading or indentation; create/rename/delete/assign/reorder in Manage groups; deleting a group leaves its tabs standalone and preserves data/visibility |
+| Saved layout | Tab visibility/order/grouping, group expansion, review sorts, and widget visibility/order persist in application settings |
 | Number presentation | Measurements, numeric targets/totals, and percentages display two decimals; dates and structural counts retain normal formatting; stored precision is preserved |
 
 ## Calendar
@@ -64,16 +65,16 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
+| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; Book Reviews owns `book_reviews.sqlite3`; Movie Reviews owns `movie_reviews.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
 | Location | Stable per-user LifeDashboard application-data directory outside the repository, independent of branch, source folder, and virtual environment |
-| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 2, To-Do 2, Grades 1, Quotes 1, settings 1 |
+| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 2, To-Do 2, Grades 1, Quotes 1, Book Reviews 1, Movie Reviews 1, settings 1 |
 | Save behavior | Commit successful edits immediately; preserve unrelated records, timestamps, IDs, and numeric precision; guard study increments/corrections atomically |
 | Conflicts | Revisions reject stale calendar/definition edits; errors never substitute empty data or claim a failed write succeeded |
 | Database-location controls | Per-data-tab button displays only its file path; CLI prints all paths; no global location button |
 | Compatibility | Backed-up, verified migrations retain older records and recorded habit outcomes; unknown/newer/incomplete formats are refused |
 | Habits upgrade | Seed missing target history for schema 1 only; preserve schema 2 timelines. Explicit target-column lists support both fresh and altered files; verify original records and integrity before committing |
 | Recovered definitions | Preserve formerly archived habits and history; resolve duplicate recovered names while retaining original metadata; keep over-limit recovered collections and block adding until below 20 |
-| Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, settings/preferences, checksums, and record fingerprints; archive format 7 includes ten files; older three-/four-/five-/six-/seven-/eight-file archives initialize missing owners without discarding source data |
+| Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, settings/preferences, checksums, and record fingerprints; archive format 8 includes twelve files; older three-/four-/five-/six-/seven-/eight-/ten-file archives initialize missing owners without discarding source data |
 | Restore | Validate before confirmation/replacement, create a full current-data safety backup, stage verified files, close handles, install and verify, then reload the app |
 | Interrupted work | Durable split/restore manifests allow startup recovery before normal access; changed/ambiguous files are refused rather than overwritten |
 | Privacy | Populated databases, sidecars, backup archives, and recovery state stay outside Git; verification uses temporary databases |
@@ -134,6 +135,7 @@ contains launch and usage instructions.
 | Profiles | Named gift recipients, with create/switch/delete controls; start empty |
 | View layout | Separate Gift ideas and Budget views; Profile notes removed for all people; retain existing text in SQLite/backups without an editor |
 | Gift ideas | Category tabs with separate tables; every item belongs to one person's category; General initially; item names/prices/category editable; gift deletion confirmed |
+| Category order | Drag or left/right arrows; save per profile using existing positions; preserve selected category and other profiles |
 | Categories | Add/rename; delete only empty non-default categories; retain one renameable default category |
 | Prices | Optional nonnegative exact integer cents; display two decimals; distinguish blank and zero |
 | Budgets | Independent saved amount and gift selections per person; checkbox selections across categories populate a separate live budget table; removing a selection keeps the gift |
@@ -143,7 +145,7 @@ contains launch and usage instructions.
 | Legacy notes | Back up schema 1; copy nonblank lines to General items once, including duplicates; preserve exact original text in storage/backups without a UI editor; notes are separate from items |
 | Deletion | Confirm removal of one person and their list; preserve every other person/tab; restore empty guidance after the last deletion |
 | Conflicts | Revision checks protect other-instance edits/deletes; failed drafts block switching/closing/restore until saved or explicitly reloaded |
-| Ownership | `wishlists.sqlite3`, schema 2; profiles, categories, items/prices, budgets, notes, revisions/timestamps, selection; full backup format 7 contains ten files and accepts both Wishlists schemas |
+| Ownership | `wishlists.sqlite3`, schema 2; profiles, categories, items/prices, budgets, notes, revisions/timestamps, selection; full backup format 8 contains twelve files and accepts both Wishlists schemas |
 
 ## To-Do
 
@@ -157,7 +159,7 @@ contains launch and usage instructions.
 | Edits | Titles synchronize both ways; Calendar moves/times allowed; linked type remains single-date Scheduled to-do |
 | Explicit deletion | To-Do deletion confirms and deletes both; Calendar deletion unlinks and keeps task unscheduled |
 | Atomicity | Attached SQLite transactions and rollback journals for scheduling, edits, and completion; failures/stale operations preserve data |
-| Ownership | `todos.sqlite3`, schema 2; active tasks/positions/revisions/timestamps/Calendar links; ten-file archive format 7 accepts schemas 1 and 2 |
+| Ownership | `todos.sqlite3`, schema 2; active tasks/positions/revisions/timestamps/Calendar links; twelve-file archive format 8 accepts schemas 1 and 2 |
 | Migration | Backup schema 1, preserve/verify all active records, purge completed rows, retain original; old unlinked Calendar transfers remain unchanged |
 | Recovery | Validate cross-file links; upgrade older archives in staging; keep source archives and pre-restore safety copies |
 
@@ -183,4 +185,16 @@ contains launch and usage instructions.
 | Daily quote | Random saved quote selected once per local day, persisted across restarts; can repeat on different days |
 | Collection changes | Adding preserves today's choice; editing updates its text; deleting selected quote chooses a replacement or empty state |
 | Dashboard | Quote of the day always at top, above configurable widgets; bounded preview, full-text tooltip, Open Quotes |
-| Recovery | Full backup format 7 contains ten files; older formats 1–6 initialize absent owners in staging, preserving source/safety copies |
+| Recovery | Full backup format 8 contains twelve files; older formats 1–7 initialize absent owners in staging, preserving source/safety copies |
+
+## Book Reviews and Movie Reviews
+
+| Area | Decision |
+|---|---|
+| Scope | Separate tabs/page headings, initially empty; no shared personal collection |
+| Fields | Title and score; author required for books, absent for movies; repeated titles allowed |
+| Rating | 0–5 in half-point increments; store integer steps 0–10 and display two decimals |
+| Sorting | Title A–Z (case-insensitive), score high-to-low, score low-to-high; deterministic title/author/ID ties; per-tab saved sort; fully enclosed dropdown border with inset arrow on both pages |
+| Edits | Immediate saves, revision guards, failed draft retention, confirmed deletion |
+| Ownership | `book_reviews.sqlite3` and `movie_reviews.sqlite3`, independent schema 1; Settings owns grouping/sort UI preferences |
+| Recovery | Archive format 8 contains twelve files; formats 1–7 accepted; validate both review owners and group/sort settings before restore |

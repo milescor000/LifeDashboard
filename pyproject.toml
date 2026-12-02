@@ -17,4 +17,4 @@ life-calendar = "life_dashboard.calendar_app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-life_dashboard = ["data/*.json.gz"]
+life_dashboard = ["data/*.json.gz", "data/*.svg"]

@@ -24,6 +24,8 @@ class ManageTabs(QDialog):
             self.tabs.addItem(item)
         self.tabs.itemChanged.connect(self.changed)
         layout.addWidget(self.tabs)
+        from .navigation_groups import ManageGroups
+        layout.addWidget(button('Manage groups…',lambda:ManageGroups(host).exec()))
         layout.addWidget(button('Close',self.accept))
 
     def changed(self,item):
