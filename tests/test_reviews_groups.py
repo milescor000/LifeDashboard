@@ -146,6 +146,47 @@ class ReviewGroupUITests(unittest.TestCase):
         self.assertEqual(saved[1]['tabs'],['Calendar','Habits']);self.assertEqual(w.preferences.hidden_tabs(),['To-Do'])
         self.assertEqual(set(w.preferences.tab_order()),set(TAB_IDS))
 
+    def test_standalone_tabs_have_no_heading_and_reordering_keeps_them_outside_groups(self):
+        w=self.window
+        groups=[{'id':'p','name':'Productivity','tabs':['Calendar'],'expanded':True},
+                {'id':'g','name':'Goals','tabs':['Habits','To-Do'],'expanded':False}]
+        w.preferences.save_navigation_groups(groups);w.preferences.save_hidden_tabs(['To-Do']);w.tab_list.reload()
+        visible_headers=[w.tab_list.item(i).text() for i in range(w.tab_list.count())
+                         if w.tab_list.item(i).data(HEADER_ROLE) and not w.tab_list.item(i).isHidden()]
+        self.assertEqual(visible_headers,['▾ Productivity','▸ Goals'])
+        row=next(i for i in range(w.tab_list.count()) if w.tab_list.item(i).text()=='Movie Reviews')
+        item=w.tab_list.takeItem(row)
+        target=next(i for i in range(w.tab_list.count()) if w.tab_list.item(i).text()=='Book Reviews')
+        w.tab_list.insertItem(target,item);self.assertTrue(w.tab_list.persist())
+        self.assertEqual(w.preferences.navigation_groups(),groups)
+        self.assertEqual(w.preferences.hidden_tabs(),['To-Do'])
+        order=w.preferences.tab_order();self.assertLess(order.index('Movie Reviews'),order.index('Book Reviews'))
+        self.restart();w=self.window
+        self.assertEqual(w.preferences.navigation_groups(),groups);self.assertEqual(w.preferences.tab_order(),order)
+        standalone=next(w.tab_list.item(i) for i in range(w.tab_list.count()) if w.tab_list.item(i).text()=='Movie Reviews')
+        self.assertFalse(standalone.isHidden());self.assertIsNone(standalone.data(Qt.ItemDataRole.UserRole))
+
+    def test_deleted_group_members_become_standalone_with_other_groups_remaining(self):
+        w=self.window;w.book_reviews_store.save('Keep this review',4,'Author')
+        before={store.path:fingerprint(store.path) for store in (w.calendar_store,w.store,w.book_reviews_store,w.movie_reviews_store)}
+        w.preferences.save_navigation_groups([
+            {'id':'p','name':'Productivity','tabs':['Calendar','To-Do'],'expanded':False},
+            {'id':'g','name':'Goals','tabs':['Habits'],'expanded':True}])
+        w.preferences.save_hidden_tabs(['To-Do']);w.tab_list.reload();dialog=ManageGroups(w)
+        with patch('life_dashboard.navigation_groups.QMessageBox.question',return_value=QMessageBox.StandardButton.No):dialog.delete_button.click()
+        self.assertEqual(len(w.preferences.navigation_groups()),2)
+        with patch('life_dashboard.navigation_groups.QMessageBox.question',return_value=QMessageBox.StandardButton.Yes):dialog.delete_button.click()
+        dialog.close();dialog.deleteLater()
+        self.assertTrue(w.tab_list.persist());self.assertEqual(w.preferences.navigation_groups()[0]['tabs'],['Habits'])
+        calendar=next(w.tab_list.item(i) for i in range(w.tab_list.count()) if w.tab_list.item(i).text()=='Calendar')
+        self.assertIsNone(calendar.data(Qt.ItemDataRole.UserRole));self.assertFalse(calendar.isHidden())
+        self.assertEqual(w.preferences.hidden_tabs(),['To-Do'])
+        self.assertEqual({path:fingerprint(path) for path in before},before)
+        self.restart();w=self.window
+        self.assertEqual([g['id'] for g in w.preferences.navigation_groups()],['g'])
+        self.assertEqual(w.preferences.navigation_groups()[0]['tabs'],['Habits'])
+        self.assertEqual(w.book_reviews_store.list_reviews()[0].title,'Keep this review')
+
     def test_category_drag_and_arrow_order_are_profile_specific_and_persistent(self):
         w=self.window;store=w.wishlists_store;alice=store.add_profile('Alice');general=store.categories(alice.id)[0]['id']
         first=store.save_category(alice,'Books');alice=store.get_profile(alice.id);second=store.save_category(alice,'Clothes')

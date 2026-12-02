@@ -177,8 +177,12 @@ review steps are in [README](../README.md).
   required book authors, and exact half-point ratings from zero through five.
 - [x] Saved title/high-score/low-score sorting, editing, confirmed deletion,
   stale-change protection, empty states, and failed-save draft retention.
+- [x] Consistent, fully bordered sorting dropdowns with inset arrows on both
+  review pages.
 - [x] Named, editable/deletable, expandable sidebar groups with tab assignment,
-  group ordering, persistent collapse state, and safe Ungrouped fallback.
+  group ordering, persistent collapse state, and standalone unassigned tabs
+  without a heading. Deleting a group keeps its tabs outside remaining groups,
+  preserving saved records and visibility.
 - [x] Drag tab ordering between expanded groups; Dashboard fixed above groups;
   hidden membership retained and navigation controls accessible when scrolling.
 - [x] Per-person Wishlists category drag/arrow reordering, persistent positions,

@@ -13,9 +13,11 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
   and visible tabs to be drag-reordered below Dashboard.
 - Support one level of named, expandable sidebar groups. Manage tabs → Manage
   groups adds/renames/deletes groups, assigns tabs, and changes group order.
-  Deleting a group unassigns its tabs without deleting records or hiding tabs.
+  Deleting a group moves its tabs outside the remaining groups without deleting
+  records or changing their visibility.
 - Each non-Dashboard tab belongs to at most one group. Keep Dashboard fixed
-  above all groups and Ungrouped as the reserved area for unassigned/new tabs.
+  above all groups. Show unassigned/new tabs as unindented standalone rows after
+  the groups, with no heading or labeled block.
 - Drag tabs to reorder within/between expanded groups; preserve hidden-tab
   membership, group names/order/expanded state, and existing flat order. Opening
   a grouped tab from Dashboard expands its group without unhiding hidden tabs.
@@ -405,6 +407,8 @@ text on the dark menu.
 - Sort by case-insensitive title A–Z, score descending, or score ascending.
   Break ties consistently by title/author/stable ID. Persist each tab's sort
   choice in Settings; selection follows a review when sorting changes.
+- Enclose the sort dropdown and its arrow in a complete border on both review
+  pages, keeping the same options and keyboard/mouse selection behavior.
 - Confirm deletion; revisions protect stale edits/deletes; keep failed form
   input available for retry. Save changes immediately.
 - Own `book_reviews.sqlite3` and `movie_reviews.sqlite3`, both schema 1.

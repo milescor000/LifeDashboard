@@ -16,7 +16,7 @@ contains launch and usage instructions.
 | Dashboard header | Local date and live 12-hour AM/PM clock, independent of widget visibility |
 | Dashboard quote | Always above the configurable widgets; random saved quote stable for the local day/restart; empty state and Open Quotes |
 | Dashboard widgets | Combined Study Time, Week calendar, and bordered To-Do card (first five tasks); Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
-| Sidebar groups | One level of named expandable groups; Dashboard fixed above; Ungrouped reserved; create/rename/delete/assign/reorder in Manage groups; deleting groups keeps tab data |
+| Sidebar groups | One level of named expandable groups; Dashboard fixed above; unassigned tabs appear outside groups without a heading or indentation; create/rename/delete/assign/reorder in Manage groups; deleting a group leaves its tabs standalone and preserves data/visibility |
 | Saved layout | Tab visibility/order/grouping, group expansion, review sorts, and widget visibility/order persist in application settings |
 | Number presentation | Measurements, numeric targets/totals, and percentages display two decimals; dates and structural counts retain normal formatting; stored precision is preserved |
 
@@ -194,7 +194,7 @@ contains launch and usage instructions.
 | Scope | Separate tabs/page headings, initially empty; no shared personal collection |
 | Fields | Title and score; author required for books, absent for movies; repeated titles allowed |
 | Rating | 0–5 in half-point increments; store integer steps 0–10 and display two decimals |
-| Sorting | Title A–Z (case-insensitive), score high-to-low, score low-to-high; deterministic title/author/ID ties; per-tab saved sort |
+| Sorting | Title A–Z (case-insensitive), score high-to-low, score low-to-high; deterministic title/author/ID ties; per-tab saved sort; fully enclosed dropdown border with inset arrow on both pages |
 | Edits | Immediate saves, revision guards, failed draft retention, confirmed deletion |
 | Ownership | `book_reviews.sqlite3` and `movie_reviews.sqlite3`, independent schema 1; Settings owns grouping/sort UI preferences |
 | Recovery | Archive format 8 contains twelve files; formats 1–7 accepted; validate both review owners and group/sort settings before restore |

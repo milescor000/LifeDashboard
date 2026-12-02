@@ -34,7 +34,10 @@ class TabList(QListWidget):
                 self.header(group['name'],group['id'],group['expanded'])
                 for name in group['tabs']:
                     if name not in hidden:self.leaf(name,group['id'],group['expanded'])
-            self.header('Ungrouped',None)
+            # Keep a model-only boundary so dragging/reordering standalone tabs
+            # cannot silently assign them to the final named group.
+            boundary=QListWidgetItem('');boundary.setData(HEADER_ROLE,True)
+            boundary.setFlags(Qt.ItemFlag.NoItemFlags);self.addItem(boundary);boundary.setHidden(True)
         for name in order:
             if name not in hidden and name not in grouped:self.leaf(name)
         visible=sum(not self.item(i).isHidden() for i in range(self.count()))

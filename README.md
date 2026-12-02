@@ -339,6 +339,7 @@ These are separate sidebar tabs and independent saved collections, empty initial
 - Choose **Title A–Z**, **Score high to low**, or **Score low to high**. Sorting
   uses the numeric score, and each tab remembers its own choice after restart.
   Equal scores use title/author/ID as consistent tie-breakers; titles ignore case.
+  Both tabs use a fully bordered sort dropdown with an inset arrow.
 - Select a review to edit it or delete it with confirmation. Double-click a row
   to edit. Forms retain input if saving fails; stale edits do not overwrite data.
 - Repeated titles are allowed so separate readings/viewings can be logged.
@@ -353,9 +354,11 @@ its data, and Dashboard links can still open it without changing its visibility.
 
 In Manage groups, add a named group, select it, and check the tabs to include.
 Assigning a tab moves it from its previous group. Rename groups, use ↑/↓ to
-reorder groups, or delete a group with confirmation; its tabs return to Ungrouped
-and all saved data remains. Dashboard cannot be assigned to a group. Ungrouped
-is the reserved area for tabs without a group, including newly added tabs.
+reorder groups, or delete a group with confirmation; its tabs remain outside the
+remaining groups and all saved data remains. Unassigned tabs, including newly
+added tabs, appear as standalone rows after the groups, without a heading or
+indentation. Previously hidden tabs stay hidden. Dashboard cannot be assigned
+to a group.
 
 Click a group header to expand/collapse it. Drag tabs within or between expanded
 groups, or use the manager to assign them. Names, membership, group order, and
@@ -520,6 +523,11 @@ To review this branch, add book and movie reviews with scores 0.00, 3.50, and 5.
 try all three sorts, edit a score, cancel/confirm deletion, and restart. Open
 Manage tabs → Manage groups to create Productivity and Goals groups, assign
 Calendar/To-Do and Habits/Statistics, and test collapsing, renaming, and deletion.
+Leave some tabs unassigned: they should appear below the groups with no heading.
+Delete one group while another remains; its visible tabs should stay available
+outside that group. Reorder standalone tabs and restart to confirm their order
+and group membership. Open each review sort dropdown and check the complete
+border, visible arrow, all three choices, and saved selection after restarting.
 In Wishlists, drag or arrow-move categories for two different people and restart.
 Full backup/restore now uses format 8 with twelve files and accepts older formats
 1–7; review data and all grouping/category/sort preferences are included.

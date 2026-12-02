@@ -59,7 +59,7 @@ class ManageGroups(QDialog):
 
     def delete(self):
         ident=self.selected_id()
-        if ident and QMessageBox.question(self,'Delete tab group','Delete this group? Its tabs return to Ungrouped; all saved data is kept.',
+        if ident and QMessageBox.question(self,'Delete tab group','Delete this group? Its tabs remain outside the groups with no heading; all saved data is kept.',
                 QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)==QMessageBox.StandardButton.Yes:
             self.save([g for g in self.host.preferences.navigation_groups() if g['id']!=ident])
 

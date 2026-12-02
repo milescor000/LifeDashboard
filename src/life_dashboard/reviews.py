@@ -1,5 +1,6 @@
 """Book and Movie Reviews are distinct pages with shared, simple entry forms."""
 from decimal import Decimal
+from pathlib import Path
 
 from PySide6.QtWidgets import QComboBox,QDialog,QDialogButtonBox,QFormLayout,QHBoxLayout,QHeaderView,QLineEdit,QMessageBox,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget
 
@@ -38,6 +39,12 @@ class ReviewsPanel(QWidget):
         for control in (self.add_button,self.edit_button,self.delete_button):controls.addWidget(control)
         controls.addStretch();controls.addWidget(label('Sort'))
         self.sort=QComboBox()
+        self.sort.setAccessibleName(self.heading+' sort order')
+        # Keep the arrow inside the enclosing border on native Qt styles too.
+        arrow=(Path(__file__).with_name('data')/'dropdown_arrow.svg').as_posix().replace('"','\\"')
+        self.sort.setStyleSheet('QComboBox { padding-right: 28px; } '
+            'QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right; width: 24px; border: none; } '
+            f'QComboBox::down-arrow {{ image: url("{arrow}"); width: 10px; height: 6px; }}')
         for text,key in (('Title A–Z','title'),('Score high to low','score_desc'),('Score low to high','score_asc')):self.sort.addItem(text,key)
         self.sort.setCurrentIndex(self.sort.findData(host.preferences.review_sort(kind)))
         controls.addWidget(self.sort);controls.addWidget(button('Reload',self.refresh));layout.addLayout(controls)
