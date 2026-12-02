@@ -9,6 +9,7 @@ tab. Use the items below as requirements when implementing each feature.
 ## Statistics
 ## Scripture Study
 ## Wishlists
+- Ability to change the order of the different categories in each profile.
 ## To-Do
 ## Grades
 ## Quotes
