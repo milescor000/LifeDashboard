@@ -1,9 +1,9 @@
 # LifeDashboard
 
 LifeDashboard is a local desktop app built with Python, PySide6, and Qt Widgets.
-The `feature/to-do` prototype has eight tabs: **Dashboard**, **Calendar**,
-**Habits**, **Macro Tracker**, **Statistics**, **Scripture Study**, **Wishlists**, and **To-Do**. It saves calendar entries, habit history, food
-logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, wishlists, to-dos, and interface preferences locally.
+The `feature/grades-quotes` prototype has ten tabs: **Dashboard**, **Calendar**,
+**Habits**, **Macro Tracker**, **Statistics**, **Scripture Study**, **Wishlists**, **To-Do**, **Grades**, and **Quotes**. It saves calendar entries, habit history, food
+logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, wishlists, to-dos, weekly grades, quotes, and interface preferences locally.
 The interface uses a black background, white text, green accents, and monospaced
 text.
 
@@ -27,7 +27,7 @@ If the environment already exists, reuse it and run the last two commands.
 After replacing or moving the source folder, repeat the install command from
 that folder. Keep the application-data directory described below.
 
-For this prototype, download the ZIP from `feature/to-do`, extract it
+For this prototype, download the ZIP from `feature/grades-quotes`, extract it
 to a new folder, and run the install command from the folder containing
 `pyproject.toml`. An editable installation points to that specific folder;
 downloading a different ZIP alone does not change which copy Python runs.
@@ -60,7 +60,11 @@ Calendar data file.
 
 ### Dashboard
 
-- The local date and live 12-hour AM/PM clock stay at the top.
+- The local date and live 12-hour AM/PM clock stay at the top. A **Quote of the
+  day** card follows, above the other widgets. It chooses randomly from saved
+  quotes and keeps that choice for the local day, including after restarting.
+  **Open Quotes** opens the full collection; long quotes have a shortened preview
+  and full-text tooltip. With no quotes, the card explains how to add one.
 - **Study Time** combines focused time, logged breaks, credited time, earned
   break credit, and break balance. Log a 50.00-minute focus period or a
   10.00-minute break; Undo removes one logged period.
@@ -147,7 +151,8 @@ The sidebar starts with navigation; the LIFE DASHBOARD logo has been removed.
 
 - Summary has a short footer, with explanations in hover details. Its rows adapt
   to the available height so up to 20 habits fit without a vertical scrollbar at
-  the supported 1180×760 window size. Very long text remains available in tooltips.
+  the supported 1180×760 window size. At 20 habits, rows fill the entire table
+  height. Very long text remains available in tooltips.
 - A habit's first plot point is anchored to its creation date when it was created
   partway through a week/month. Earlier parts of that period do not count.
 - Deleting a habit deletes its cached Statistics rows with its history in one
@@ -286,6 +291,43 @@ backups but has no editor in the interface.
   links. The schema-1 upgrade backs up the original file, verifies active records,
   and removes old completed-task history. Its original backup is retained.
 
+### Grades
+
+- **Add class** asks for its name and the percentages needed for A and A−.
+  A must be higher than A−. Names are unique within a semester. **Edit class**
+  corrects its name/thresholds without deleting weekly values.
+- The table shows Class, Current grade, Change since last week, and Maximum
+  possible grade. Select **Enter grades** or double-click a grade to enter the
+  current week's percentages manually. Both inputs may be blank; 0.00% is a value.
+- Every local Sunday starts a new blank pair of inputs for each class. Classes
+  stay in place. Prior weeks remain saved; reopening after a missed Sunday also
+  opens the correct blank week. A form crossing into a new week cannot overwrite
+  the prior week. Year changes alone do not remove classes or weekly history.
+- Change compares the current grade with the immediately preceding week, in
+  percentage points: positive green, negative red, unchanged white. Missing
+  either value shows —; a skipped week does not reuse an older week's grade.
+- Maximum possible grade reports **A possible**, **A− possible**, or **Below A−**
+  using that class's thresholds, including equality at the cutoff. Percentages
+  range from 0 through 100 and display two decimals, stored as exact hundredths.
+- Classes remain until **New Semester**. After confirmation, it opens an empty
+  class list. Previous semesters and weekly entries remain in storage/backups;
+  there is no past-semester editing screen in this prototype.
+- Grades uses `grades.sqlite3`, independent schema 1, in the same application-data
+  directory as the other tabs. It is included in full backup/restore.
+
+### Quotes
+
+- **Add quote**, **Edit quote**, and confirmed **Delete quote…** manage your
+  saved collection. Attribution is optional. Select a row to read the complete
+  quote below the list; editing opens a multiline text form.
+- Dashboard's quote card is always above the configurable Study/Calendar/To-Do
+  widgets. The random daily selection is saved in `quotes.sqlite3`, schema 1,
+  so navigating or restarting does not choose again that day. Choices may repeat
+  on different days. Day changes follow the computer's local date.
+- Adding quotes keeps today's existing choice. Editing that quote updates its
+  displayed text. Deleting today's quote chooses another saved quote, or shows
+  the empty state if none remain. Saved quotes and selection are backed up.
+
 ### Sidebar and saved preferences
 
 Dashboard stays visible and first. Drag visible tabs below it to reorder.
@@ -309,9 +351,11 @@ section. Tab visibility/order and Dashboard layout survive restart.
 | `scripture_study.sqlite3` | Verified verses, completed reflections, and reading progress | 1 |
 | `wishlists.sqlite3` | People, categories, gifts/prices, individual purchase budgets, notes, and selection | 2 |
 | `todos.sqlite3` | Active tasks, priority, revisions, and Calendar event links | 2 |
+| `grades.sqlite3` | Semesters, permanent class definitions, weekly grades, and A/A− thresholds | 1 |
+| `quotes.sqlite3` | Quotes, optional attribution, and stable daily selection | 1 |
 | `settings.sqlite3` | Tab visibility/order and Dashboard layout | 1 |
 
-Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and To-Do each have a **Database path** button that
+Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, and Quotes each have a **Database path** button that
 displays only its file path. Dashboard reads the databases and has no separate database.
 Print all locations without opening or creating files:
 
@@ -329,7 +373,7 @@ for schemas and compatibility details.
 
 Use **Backup/restore** in the sidebar:
 
-1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, and settings/preferences. The completed archive is verified before it replaces
+1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, and settings/preferences. The completed archive is verified before it replaces
    an existing selected backup file.
 2. **Restore full backup…** validates the selected archive and asks for
    confirmation. Close other LifeDashboard instances first. The app creates a
@@ -364,10 +408,11 @@ and switch all three periods; select an earlier week/month this year. Confirm th
 food-name column is widest in Macro Tracker, then restart to check saved data.
 The automated checks simulate the annual reset using disposable databases.
 
-Full backups include eight databases (archive format 6). Older three-, four-,
-five-, six-, and seven-database backups remain supported; missing owners are initialized in staging.
-Restoring an older backup replaces all current tab data, including any Scripture
-notes or wishlists absent from that backup, after making a full safety backup of current data.
+Full backups include ten databases (archive format 7). Older three-, four-,
+five-, six-, seven-, and eight-database backups remain supported; missing owners are initialized in staging.
+Restoring an older backup replaces all current tab data, including Scripture
+notes, wishlists, grades, or quotes absent from that backup, after making a full
+safety backup of current data.
 
 For Scripture Study testing, start a verse and close early after typing; reopen
 and confirm the same verse, blank text, and 10:00 countdown. Complete a full
@@ -414,8 +459,8 @@ first five. Schedule a task for tomorrow; confirm it remains in To-Do and appear
 once in brown on Calendar. Schedule it again and verify the event moves rather
 than duplicates. Complete one linked task in Calendar and another in To-Do; both
 records should disappear in either case. Restart to check saved priorities/links.
-There is no completed-task history. Full backup/restore includes eight databases
-(format 6) and supports both To-Do schema versions. Schema-1 archives upgrade in
+There is no completed-task history. Full backup/restore includes ten databases
+(format 7) and supports both To-Do schema versions. Schema-1 archives upgrade in
 staging and retain their source archive; restoring removes old completed history
 under the current rules and retains a full safety backup of current data first.
 
@@ -429,3 +474,12 @@ The To-Do schema upgrade retains `todos.before-v1-to-v2-*.sqlite3` beside the li
 database. Active IDs, titles, priorities, revisions, and timestamps are verified
 before commit. Backup validation also checks that each Calendar link points to a
 single-date Scheduled to-do entry. Keep using this build after upgrading.
+
+To review Grades, add a class with A=93 and A−=90, enter a current grade and a
+maximum of 92.50, and confirm A− possible. Restart and verify the values/class
+remain. Sunday opens a blank week; comparison appears once both this week and
+last week have values. Cancel New Semester first, then confirm only when ready.
+For Quotes, add two quotes, edit one, and restart to confirm today's Dashboard
+selection remains stable. Delete the selected daily quote to check replacement.
+Full backups now use format 7 with ten databases; previous formats 1–6 are accepted
+through isolated staging and retain a full safety backup before restoration.

@@ -181,7 +181,7 @@ class DayCell(QFrame):
         self.setAcceptDrops(True)
         self.setObjectName("todayCell" if day == date.today() else "dayCell")
         self.setMinimumWidth(105)
-        self.setMinimumHeight(105 if month else 260 if compact else 300)
+        self.setMinimumHeight(105 if month else 110 if compact else 300)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(7, 7, 7, 7)
         layout.setSpacing(6)
