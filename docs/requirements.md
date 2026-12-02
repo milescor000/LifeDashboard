@@ -1,7 +1,7 @@
 # LifeDashboard Requirements
 
 Current behavior of the Python/PySide6 Qt Widgets application on
-`feature/book-movie-reviews`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, and Movie Reviews. Launch instructions are
+`feature/pokemon`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and Pokemon. Launch instructions are
 in [README](../README.md); implementation choices are in [decisions](decisions.md).
 
 ## Interface and navigation
@@ -9,7 +9,7 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
 - Use a black background, white text, green accents, and readable monospaced
   styling. Keep headings identical to sidebar labels and instructions concise.
 - Remove the LIFE DASHBOARD sidebar logo; keep navigation accessible.
-- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do/Grades/Quotes/Book Reviews/Movie Reviews to be hidden
+- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do/Grades/Quotes/Book Reviews/Movie Reviews/Pokemon to be hidden
   and visible tabs to be drag-reordered below Dashboard.
 - Support one level of named, expandable sidebar groups. Manage tabs → Manage
   groups adds/renames/deletes groups, assigns tabs, and changes group order.
@@ -415,6 +415,29 @@ text on the dark menu.
   Include records and UI preferences in full backup/restore. Initialize absent
   owners in staging for older backups, retaining source and safety copies.
 
+## Pokemon
+
+- Provide a sidebar tab and matching heading named Pokemon for a Pokemon Unbound
+  playthrough. Keep themes and nickname records local and initially empty.
+- Let the user choose any of the 18 standard types: Normal, Fire, Water,
+  Electric, Grass, Ice, Fighting, Poison, Ground, Flying, Psychic, Bug, Rock,
+  Ghost, Dragon, Dark, Steel, and Fairy.
+- Maintain a separate overarching, multiline nickname theme for each type.
+  Edit with Save/Cancel; saving blank text clears only that type's theme.
+- Add, view, edit, and confirm deletion of used nickname records. Each record
+  contains a required Pokemon/species, required nickname, and one theme type.
+  For dual-type Pokemon the user chooses the theme type; changing that type
+  moves only the record. Do not alter themes or other records.
+- Accept free-text species/names without requiring an online Pokedex. Allow
+  repeated names as distinct records. Sort by case-insensitive Pokemon/species,
+  then nickname and stable ID; show empty states per type.
+- Commit saves immediately; retain failed form input and reject stale
+  theme/nickname edits or deletions using revisions.
+- Own `pokemon.sqlite3`, schema 1. Include themes/records in full recovery;
+  older archives initialize an empty Pokemon owner in staging. Preserve other
+  tab data and append Pokemon to older saved sidebar orders without changing
+  their order, hidden tabs, or groups.
+
 ## Local storage and recovery
 
 ### Location and ownership
@@ -428,7 +451,7 @@ Use the stable per-user LifeDashboard directory outside the repository:
 | Linux | Absolute `$XDG_DATA_HOME/LifeDashboard`; otherwise `~/.local/share/LifeDashboard` |
 
 - Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker
-  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; Book Reviews owns `book_reviews.sqlite3`; Movie Reviews owns `movie_reviews.sqlite3`; global UI preferences own `settings.sqlite3`.
+  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; Book Reviews owns `book_reviews.sqlite3`; Movie Reviews owns `movie_reviews.sqlite3`; Pokemon owns `pokemon.sqlite3`; global UI preferences own `settings.sqlite3`.
   Dashboard reads these owners and has no separate database. Paths do not depend on branch, checkout, or virtual environment.
 - Each data tab's Database location button displays its file path only. No
   folder-opening action or global/sidebar location button is provided.
@@ -453,6 +476,7 @@ Each file has its own `PRAGMA user_version`.
 | Grades 1 | `grade_semesters`: one active semester, retained older semesters. `grade_classes`: names, A/A− thresholds, revisions, semester links. `grade_weeks`: Sunday week key, nullable current/maximum grades in hundredths, revision. |
 | Quotes 1 | `quotes`: text, attribution, revision. `quote_day`: local selection date and quote ID with safe nulling on deletion. |
 | Book Reviews 1 / Movie Reviews 1 | Independent `reviews` tables: stable ID, title, author (books required; movies empty), integer half-point score, and revision. |
+| Pokemon 1 | `pokemon_themes`: 18 type keys, multiline theme text, revision. `pokemon_nicknames`: stable ID, type foreign key, Pokemon/species, used nickname, revision; indexed by type. |
 | Settings 1 | `preferences`: JSON tab order, hidden tabs, Dashboard widget layout, named tab groups/membership/expanded state, and per-review-tab sort. |
 
 Enforce foreign keys. Calendar children refer to stable event IDs; recurring
@@ -491,11 +515,11 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
 ### Full backup and restore
 
 - Keep Backup/restore accessible in the sidebar. Create one `.ldbackup` ZIP
-  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and settings/preferences.
+  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, Pokemon, and settings/preferences.
 - Pause writers for coherent SQLite snapshots. Include a manifest, SHA-256
   checksums, and record fingerprints; verify before replacing a selected backup.
-- Use full-backup archive format 8 for all twelve databases. Accept earlier
-  formats 1 (three files), 2 (four files), 3 (five files), 4 (six files), 5 (seven files), 6 (eight files), and 7 (ten files); initialize missing owners in
+- Use full-backup archive format 9 for all thirteen databases. Accept earlier
+  formats 1 (three files), 2 (four files), 3 (five files), 4 (six files), 5 (seven files), 6 (eight files), 7 (ten files), and 8 (twelve files); initialize missing owners in
   isolated staging, and rebuild derived Statistics after reopening. Preserve
   resumable restores started by older versions.
 - Validate complete archive contents, supported owner schemas, records,

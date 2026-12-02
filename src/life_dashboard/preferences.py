@@ -3,7 +3,7 @@ import json
 from .calendar_store import StoreError, database_path
 from .sqlite_store import SQLiteStore
 
-TAB_IDS = ('Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews')
+TAB_IDS = ('Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews','Pokemon')
 
 
 class Preferences(SQLiteStore):
@@ -27,7 +27,7 @@ class Preferences(SQLiteStore):
         if row is None:
             return list(TAB_IDS)
         order = json.loads(row[0])
-        if (isinstance(order,list) and len(order) in (3,4,5,6,7,8,9,10,11)
+        if (isinstance(order,list) and len(order) in range(3,len(TAB_IDS))
                 and all(isinstance(name,str) for name in order)
                 and set(order)==set(TAB_IDS[:len(order)]) and order[0]=='Dashboard'):
             order=order+list(TAB_IDS[len(order):])

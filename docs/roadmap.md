@@ -1,7 +1,7 @@
 # Roadmap
 
-This roadmap tracks the `feature/book-movie-reviews` prototype: Dashboard, Calendar,
-Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, and Movie Reviews. It records implemented milestones and the next review.
+This roadmap tracks the `feature/pokemon` prototype: Dashboard, Calendar,
+Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and Pokemon. It records implemented milestones and the next review.
 Detailed behavior is in [requirements](requirements.md); setup and manual
 review steps are in [README](../README.md).
 
@@ -114,8 +114,8 @@ review steps are in [README](../README.md).
   removes only that person's profile/list and preserves all others.
 - [x] Revisions protect conflicting edits; failed saves retain drafts and prevent
   silent loss on switching, closing, or backup/restore.
-- [x] Separate versioned Wishlists database and twelve-database backup format,
-  including safe restoration of older three-/four-/five-/six-/seven-/eight-/ten-file archives.
+- [x] Separate versioned Wishlists database and thirteen-database backup format,
+  including safe restoration of older three-/four-/five-/six-/seven-/eight-/ten-/twelve-file archives.
 - [x] Statistics uses only Weekly, Monthly, and Yearly; legacy summaries remain
   restorable and current summaries regenerate without changing habit history.
 
@@ -131,7 +131,7 @@ review steps are in [README](../README.md).
   side, title edits, and safe unlinking on Calendar deletion.
 - [x] Backed-up schema-2 upgrade verifies active tasks and purges old completed
   history; source backup retained, old unlinked Calendar entries preserved.
-- [x] Full twelve-database backup format 8, compatibility with earlier archive
+- [x] Full thirteen-database backup format 9, compatibility with earlier archive
   formats, safe staging, and pre-restore safety backups.
 - [x] Wishlists uses only Gift ideas and Budget views with more space; Profile
   notes UI removed, original text retained in storage/backups, all profiles,
@@ -159,7 +159,7 @@ review steps are in [README](../README.md).
 ## Implemented Grades and Quotes
 
 - [x] Separate Grades and Quotes tabs, headings, independent schema-1 databases,
-  preserved sidebar preferences, and twelve-file backup format 8.
+  preserved sidebar preferences, and thirteen-file backup format 9.
 - [x] Permanent semester classes, per-class A/A− thresholds, manual weekly grade
   inputs, Sunday blank resets, and signed/colored previous-week comparisons.
 - [x] Maximum attainable A/A− feedback, exact hundredths, stale/week-boundary
@@ -187,20 +187,31 @@ review steps are in [README](../README.md).
   hidden membership retained and navigation controls accessible when scrolling.
 - [x] Per-person Wishlists category drag/arrow reordering, persistent positions,
   preserved selection, and rollback of failed moves without losing budget drafts.
-- [x] Twelve-file backup format 8, older-format compatibility, and validation of
+- [x] Thirteen-file backup format 9, older-format compatibility, and validation of
   review records and grouping/sort preferences before restoration.
+
+## Implemented Pokemon
+
+- [x] Separate Pokemon tab for an Unbound playthrough, with all 18 standard
+  types, independent multiline themes, and empty personal collections.
+- [x] Used nickname records include Pokemon/species and one selected theme type;
+  add/edit/move records, confirm deletion, and retain separate repeated names.
+- [x] Immediate saves to independent schema-1 `pokemon.sqlite3`, revision guards,
+  failed-save draft retention, and saved sidebar compatibility.
+- [x] Thirteen-file backup format 9; older formats 1–8 initialize an empty
+  Pokemon owner in staging and retain a full safety copy of current data.
 
 ## Implemented storage and recovery
 
 - [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 3,
-  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 2, To-Do schema 2, Grades schema 1, Quotes schema 1, Book Reviews schema 1, Movie Reviews schema 1, and application preferences schema 1.
+  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 2, To-Do schema 2, Grades schema 1, Quotes schema 1, Book Reviews schema 1, Movie Reviews schema 1, Pokemon schema 1, and application preferences schema 1.
 - [x] Immediate transactional saves, revision conflict checks, and retained
   precision, identifiers, timestamps, and history.
 - [x] Backed-up, verified compatibility migrations, including separate-file
   migration and effective target history. Recover older saved definitions
   without silently discarding their logs.
 - [x] One validated full-backup/restore flow covering Calendar, Habits, Macro
-  Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and settings/preferences, with pre-restore safety backups and startup recovery of
+  Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, Pokemon, and settings/preferences, with pre-restore safety backups and startup recovery of
   interrupted installations.
 - [x] Automated checks for Calendar behavior, study accounting, habit history,
   layout persistence, migration/rollback, backup validation, interrupted

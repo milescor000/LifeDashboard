@@ -1,9 +1,9 @@
 # LifeDashboard
 
 LifeDashboard is a local desktop app built with Python, PySide6, and Qt Widgets.
-The `feature/book-movie-reviews` prototype has twelve tabs: **Dashboard**, **Calendar**,
-**Habits**, **Macro Tracker**, **Statistics**, **Scripture Study**, **Wishlists**, **To-Do**, **Grades**, **Quotes**, **Book Reviews**, and **Movie Reviews**. It saves calendar entries, habit history, food
-logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, wishlists, to-dos, weekly grades, quotes, book/movie reviews, and interface preferences locally.
+The `feature/pokemon` prototype has thirteen tabs: **Dashboard**, **Calendar**,
+**Habits**, **Macro Tracker**, **Statistics**, **Scripture Study**, **Wishlists**, **To-Do**, **Grades**, **Quotes**, **Book Reviews**, **Movie Reviews**, and **Pokemon**. It saves calendar entries, habit history, food
+logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, wishlists, to-dos, weekly grades, quotes, book/movie reviews, Pokemon nickname themes/records, and interface preferences locally.
 The interface uses a black background, white text, green accents, and monospaced
 text.
 
@@ -27,7 +27,7 @@ If the environment already exists, reuse it and run the last two commands.
 After replacing or moving the source folder, repeat the install command from
 that folder. Keep the application-data directory described below.
 
-For this prototype, download the ZIP from `feature/book-movie-reviews`, extract it
+For this prototype, download the ZIP from `feature/pokemon`, extract it
 to a new folder, and run the install command from the folder containing
 `pyproject.toml`. An editable installation points to that specific folder;
 downloading a different ZIP alone does not change which copy Python runs.
@@ -346,6 +346,25 @@ These are separate sidebar tabs and independent saved collections, empty initial
 - Books use `book_reviews.sqlite3`; movies use `movie_reviews.sqlite3`. Both are
   schema 1 and included in the full backup/restore flow.
 
+### Pokemon
+
+Use this tab as a nickname notebook for your **Pokemon Unbound** playthrough.
+
+- Choose one of the 18 standard **Pokemon types**. Every type starts with an
+  empty theme and no personal nickname records.
+- **Edit theme** opens a text box for that type's overarching naming theme.
+  Save commits it immediately; Cancel leaves the saved theme unchanged.
+- **Add nickname** records the Pokemon/species, its used nickname, and its
+  theme type. For a dual-type Pokemon, choose the one theme type you use for it.
+  Names are free text; there is no online Pokedex dependency.
+- Select a record to edit or delete it with confirmation; double-click also
+  edits. Editing its type moves that record, leaving both type themes intact.
+  Records sort by Pokemon/species and then nickname, ignoring case. Repeated
+  names are allowed and keep separate records.
+- Themes and nickname records survive restarting in `pokemon.sqlite3`, schema 1,
+  and are included in full backup/restore. Failed saves keep the form input;
+  conflicting edits never overwrite newer saved records.
+
 ### Sidebar and saved preferences
 
 Dashboard stays visible and first. Drag visible tabs below it to reorder.
@@ -388,9 +407,10 @@ window height; Manage tabs and Backup/restore stay accessible.
 | `quotes.sqlite3` | Quotes, optional attribution, and stable daily selection | 1 |
 | `book_reviews.sqlite3` | Book titles, authors, half-point scores, and revisions | 1 |
 | `movie_reviews.sqlite3` | Movie titles, half-point scores, and revisions | 1 |
+| `pokemon.sqlite3` | Per-type nickname themes, Pokemon/species, used nicknames, and revisions | 1 |
 | `settings.sqlite3` | Tab visibility/order/groups, review sorts, and Dashboard layout | 1 |
 
-Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, and Movie Reviews each have a **Database path** button that
+Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and Pokemon each have a **Database path** button that
 displays only its file path. Dashboard reads the databases and has no separate database.
 Print all locations without opening or creating files:
 
@@ -408,7 +428,7 @@ for schemas and compatibility details.
 
 Use **Backup/restore** in the sidebar:
 
-1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and settings/preferences. The completed archive is verified before it replaces
+1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, Pokemon, and settings/preferences. The completed archive is verified before it replaces
    an existing selected backup file.
 2. **Restore full backup…** validates the selected archive and asks for
    confirmation. Close other LifeDashboard instances first. The app creates a
@@ -443,10 +463,10 @@ and switch all three periods; select an earlier week/month this year. Confirm th
 food-name column is widest in Macro Tracker, then restart to check saved data.
 The automated checks simulate the annual reset using disposable databases.
 
-Full backups include twelve databases (archive format 8). Older three-, four-,
-five-, six-, seven-, eight-, and ten-database backups remain supported; missing owners are initialized in staging.
+Full backups include thirteen databases (archive format 9). Older three-, four-,
+five-, six-, seven-, eight-, ten-, and twelve-database backups remain supported; missing owners are initialized in staging.
 Restoring an older backup replaces all current tab data, including Scripture
-notes, wishlists, grades, or quotes absent from that backup, after making a full
+notes, wishlists, grades, quotes, reviews, or Pokemon records absent from that backup, after making a full
 safety backup of current data.
 
 For Scripture Study testing, start a verse and close early after typing; reopen
@@ -494,8 +514,8 @@ first five. Schedule a task for tomorrow; confirm it remains in To-Do and appear
 once in brown on Calendar. Schedule it again and verify the event moves rather
 than duplicates. Complete one linked task in Calendar and another in To-Do; both
 records should disappear in either case. Restart to check saved priorities/links.
-There is no completed-task history. Full backup/restore includes twelve databases
-(format 8) and supports both To-Do schema versions. Schema-1 archives upgrade in
+There is no completed-task history. Full backup/restore includes thirteen databases
+(format 9) and supports both To-Do schema versions. Schema-1 archives upgrade in
 staging and retain their source archive; restoring removes old completed history
 under the current rules and retains a full safety backup of current data first.
 
@@ -516,10 +536,10 @@ remain. Sunday opens a blank week; comparison appears once both this week and
 last week have values. Cancel New Semester first, then confirm only when ready.
 For Quotes, add two quotes, edit one, and restart to confirm today's Dashboard
 selection remains stable. Delete the selected daily quote to check replacement.
-Full backups now use format 8 with twelve databases; previous formats 1–7 are accepted
+Full backups now use format 9 with thirteen databases; previous formats 1–8 are accepted
 through isolated staging and retain a full safety backup before restoration.
 
-To review this branch, add book and movie reviews with scores 0.00, 3.50, and 5.00;
+To review the review tabs, add books and movies with scores 0.00, 3.50, and 5.00;
 try all three sorts, edit a score, cancel/confirm deletion, and restart. Open
 Manage tabs → Manage groups to create Productivity and Goals groups, assign
 Calendar/To-Do and Habits/Statistics, and test collapsing, renaming, and deletion.
@@ -529,5 +549,13 @@ outside that group. Reorder standalone tabs and restart to confirm their order
 and group membership. Open each review sort dropdown and check the complete
 border, visible arrow, all three choices, and saved selection after restarting.
 In Wishlists, drag or arrow-move categories for two different people and restart.
-Full backup/restore now uses format 8 with twelve files and accepts older formats
-1–7; review data and all grouping/category/sort preferences are included.
+Full backup/restore now uses format 9 with thirteen files and accepts older formats
+1–8; Pokemon/review data and all grouping/category/sort preferences are included.
+
+To review Pokemon, choose Fire and save a theme, add a Pokemon/species and used
+nickname, then switch to Water and confirm its theme and list remain separate.
+Edit a nickname, move it to another type, and try canceling and confirming a
+deletion. Restart to verify themes and records remain. Create a full backup,
+make a change, and restore it to verify Pokemon data and other tabs together.
+Restoring an older backup starts Pokemon empty; the pre-restore safety archive
+retains the Pokemon data that was present before restoration.
