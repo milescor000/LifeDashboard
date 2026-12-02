@@ -1,7 +1,7 @@
 # Roadmap
 
-This roadmap tracks the `feature/to-do` prototype: Dashboard, Calendar,
-Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and To-Do. It records implemented milestones and the next review.
+This roadmap tracks the `feature/grades-quotes` prototype: Dashboard, Calendar,
+Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, and Quotes. It records implemented milestones and the next review.
 Detailed behavior is in [requirements](requirements.md); setup and manual
 review steps are in [README](../README.md).
 
@@ -114,8 +114,8 @@ review steps are in [README](../README.md).
   removes only that person's profile/list and preserves all others.
 - [x] Revisions protect conflicting edits; failed saves retain drafts and prevent
   silent loss on switching, closing, or backup/restore.
-- [x] Separate versioned Wishlists database and eight-database backup format,
-  including safe restoration of older three-/four-/five-/six-/seven-file archives.
+- [x] Separate versioned Wishlists database and ten-database backup format,
+  including safe restoration of older three-/four-/five-/six-/seven-/eight-file archives.
 - [x] Statistics uses only Weekly, Monthly, and Yearly; legacy summaries remain
   restorable and current summaries regenerate without changing habit history.
 
@@ -131,7 +131,7 @@ review steps are in [README](../README.md).
   side, title edits, and safe unlinking on Calendar deletion.
 - [x] Backed-up schema-2 upgrade verifies active tasks and purges old completed
   history; source backup retained, old unlinked Calendar entries preserved.
-- [x] Full eight-database backup format 6, older three- through seven-file
+- [x] Full ten-database backup format 7, older three- through eight-file
   archive compatibility, safe staging, and pre-restore safety backups.
 - [x] Wishlists uses only Gift ideas and Budget views with more space; Profile
   notes UI removed, original text retained in storage/backups, all profiles,
@@ -156,17 +156,32 @@ review steps are in [README](../README.md).
 - [x] Qt Charts from existing PySide6 installation; no new dependencies, data
   owner, or schema migration. Corrections update plots from existing summaries.
 
+## Implemented Grades and Quotes
+
+- [x] Separate Grades and Quotes tabs, headings, independent schema-1 databases,
+  preserved sidebar preferences, and ten-file backup format 7.
+- [x] Permanent semester classes, per-class A/A− thresholds, manual weekly grade
+  inputs, Sunday blank resets, and signed/colored previous-week comparisons.
+- [x] Maximum attainable A/A− feedback, exact hundredths, stale/week-boundary
+  protection, and confirmed New Semester with archived records retained.
+- [x] Quote create/edit/delete/full-text reading, optional attribution, and stable
+  random daily Dashboard selection that survives restart and midnight rollover.
+- [x] Quote card fixed above existing widgets with empty state and bounded preview.
+- [x] Statistics rows fill the full available height when all 20 slots are used.
+- [x] Older three- through eight-file archives initialize missing owners safely;
+  complete recovery includes Grades, Quotes, and saved daily selection.
+
 ## Implemented storage and recovery
 
 - [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 3,
-  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 2, To-Do schema 2, and application preferences schema 1.
+  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 2, To-Do schema 2, Grades schema 1, Quotes schema 1, and application preferences schema 1.
 - [x] Immediate transactional saves, revision conflict checks, and retained
   precision, identifiers, timestamps, and history.
 - [x] Backed-up, verified compatibility migrations, including separate-file
   migration and effective target history. Recover older saved definitions
   without silently discarding their logs.
 - [x] One validated full-backup/restore flow covering Calendar, Habits, Macro
-  Tracker, Statistics, Scripture Study, Wishlists, To-Do, and settings/preferences, with pre-restore safety backups and startup recovery of
+  Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, and settings/preferences, with pre-restore safety backups and startup recovery of
   interrupted installations.
 - [x] Automated checks for Calendar behavior, study accounting, habit history,
   layout persistence, migration/rollback, backup validation, interrupted

@@ -113,9 +113,11 @@ class StatisticsPanel(QWidget):
     def fit_rows(self):
         count=self.table.rowCount()
         if not count:return
-        height=max(18,min(self.table.fontMetrics().height()+8,self.table.viewport().height()//count))
+        available=self.table.viewport().height()
+        height=max(18,available//count if count==20 else min(self.table.fontMetrics().height()+8,available//count))
         for row in range(count):
-            if self.table.rowHeight(row)!=height:self.table.setRowHeight(row,height)
+            target=height+(1 if count==20 and row<available%count else 0)
+            if self.table.rowHeight(row)!=target:self.table.setRowHeight(row,target)
 
     def eventFilter(self,watched,event):
         if watched is self.table.viewport() and event.type()==QEvent.Type.Resize:self.fit_rows()

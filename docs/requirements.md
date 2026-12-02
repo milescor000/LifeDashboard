@@ -1,7 +1,7 @@
 # LifeDashboard Requirements
 
 Current behavior of the Python/PySide6 Qt Widgets application on
-`feature/to-do`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and To-Do. Launch instructions are
+`feature/grades-quotes`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, and Quotes. Launch instructions are
 in [README](../README.md); implementation choices are in [decisions](decisions.md).
 
 ## Interface and navigation
@@ -9,7 +9,7 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
 - Use a black background, white text, green accents, and readable monospaced
   styling. Keep headings identical to sidebar labels and instructions concise.
 - Remove the LIFE DASHBOARD sidebar logo; keep navigation accessible.
-- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do to be hidden
+- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do/Grades/Quotes to be hidden
   and visible tabs to be drag-reordered below Dashboard.
 - Keep Manage tabs accessible so hidden tabs can be restored. Save visibility
   and complete ordering immediately and restore them after restart.
@@ -23,6 +23,9 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
 ## Dashboard
 
 - Show the live local date and 12-hour AM/PM clock at the top, updating each second.
+- Pin a Quote of the day card above the configurable widgets. Use a saved random
+  quote stable for each local day/restart, Open Quotes navigation, a useful empty
+  state, and a bounded preview with full text available for long quotes.
 - Provide a combined Study Time widget with focused time, logged breaks,
   credited goal time, earned break credit, and break balance clearly separated.
   Keep other habit goals on Habits.
@@ -181,7 +184,8 @@ text on the dark menu.
   selector. Accept legacy cached summaries in older backups and regenerate current
   summaries without touching raw habit history.
 - Keep the Summary footer concise, with explanations in tooltips. Fit all rows
-  for up to 20 habits without vertical scrolling at 1180×760; elide long text
+  for up to 20 habits without vertical scrolling at 1180×760; at 20, distribute
+  row heights across the entire viewport, leaving no blank bottom space. Elide long text
   rather than growing rows and retain full details in tooltips.
 - Delete every cached Statistics row for a habit in the same transaction as
   deleting that habit/history. Remove it from plot choices and combined totals.
@@ -343,6 +347,41 @@ text on the dark menu.
   isolated upgrade, retain the source archive/safety copy, and validate cross-file
   links before restore. Preserve saved tab/widget order and visibility.
 
+## Grades
+
+- Add a separate Grades tab and matching heading. Start with no classes.
+- Define each class's name and exact A/A− percentage thresholds; enforce a
+  nonblank unique name per semester and 0≤A−<A≤100. Allow editing definitions
+  without deleting saved values; classes cannot be individually removed.
+- Show four table columns: Class, Current grade, Change since last week, Maximum
+  possible grade. Manually enter current/maximum values in a form opened by
+  Enter grades or double-clicking a grade. Blank and zero must remain distinct.
+- Use local Sunday–Saturday weeks. New weeks show blank current/maximum inputs
+  without deleting prior values/classes. Preserve classes across January 1.
+  Compare against the immediately preceding week only; missing values show —.
+- Show the signed change in percentage points, green positive/red negative/white
+  unchanged. Use maximum grade to report A possible / A− possible / Below A−.
+- Store percentages as integer hundredths, range 0–100, with two-decimal display.
+  Reject stale forms and forms crossing into a different week/semester while
+  retaining their input for correction. Save valid changes immediately.
+- New Semester requires confirmation, archives the previous semester/classes/
+  weekly records, and creates an empty active class list. Retain archived data
+  in the database and backups; historical-semester UI is outside this prototype.
+- Own `grades.sqlite3`, version 1: semesters, classes/thresholds, weekly values.
+
+## Quotes
+
+- Add a separate Quotes tab and matching heading. Support saved quote creation,
+  editing, full-text viewing, optional attribution, and confirmed deletion.
+- Use one random daily Dashboard selection, persisted across restarts and stable
+  while navigating/adding quotes. Refresh on local midnight or next launch.
+  Consecutive days may select the same quote. Editing today's quote updates its
+  text; deleting it chooses a replacement or returns to a useful empty state.
+- Own `quotes.sqlite3`, version 1: quote records/revisions and daily selection.
+  Reject stale edits/deletes; keep failed form drafts available for retry.
+- Include both new owner databases in full backup/restore and append tabs to
+  older valid saved sidebar orders while preserving existing order/visibility.
+
 ## Local storage and recovery
 
 ### Location and ownership
@@ -356,7 +395,7 @@ Use the stable per-user LifeDashboard directory outside the repository:
 | Linux | Absolute `$XDG_DATA_HOME/LifeDashboard`; otherwise `~/.local/share/LifeDashboard` |
 
 - Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker
-  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; global UI preferences own `settings.sqlite3`.
+  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; global UI preferences own `settings.sqlite3`.
   Dashboard reads these owners and has no separate database. Paths do not depend on branch, checkout, or virtual environment.
 - Each data tab's Database location button displays its file path only. No
   folder-opening action or global/sidebar location button is provided.
@@ -378,6 +417,8 @@ Each file has its own `PRAGMA user_version`.
 | Scripture Study 1 | `scripture_verses`: verified offline text and references. `scripture_progress`: next ordinal, reading cycle, revision. `scripture_entries`: session ID, verse/cycle, start/end timestamps, start-date habit credit, 600-second duration, notes, linked habit ID. |
 | Wishlists 2 | `wishlist_profiles`: stable ID, person name, retained legacy notes (no UI editor), revision, timestamps. `wishlist_state`: selected profile ID. `wishlist_categories`: person-owned categories with one default. `wishlist_items`: person/category, gift name, nullable integer price in cents, budget selection. `wishlist_budgets`: nullable integer budget in cents per person. Composite foreign keys prevent cross-person category links. |
 | To-Do 2 | `todos`: stable ID, title, priority, revision, timestamps, unique nullable Calendar event ID. Legacy completion column remains zero; completed tasks are deleted. Linked scheduling/completion and title edits use attached SQLite transactions. |
+| Grades 1 | `grade_semesters`: one active semester, retained older semesters. `grade_classes`: names, A/A− thresholds, revisions, semester links. `grade_weeks`: Sunday week key, nullable current/maximum grades in hundredths, revision. |
+| Quotes 1 | `quotes`: text, attribution, revision. `quote_day`: local selection date and quote ID with safe nulling on deletion. |
 | Settings 1 | `preferences`: JSON values for tab order, hidden tabs, and Dashboard widget order/visibility. |
 
 Enforce foreign keys. Calendar children refer to stable event IDs; recurring
@@ -416,11 +457,11 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
 ### Full backup and restore
 
 - Keep Backup/restore accessible in the sidebar. Create one `.ldbackup` ZIP
-  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, and settings/preferences.
+  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, and settings/preferences.
 - Pause writers for coherent SQLite snapshots. Include a manifest, SHA-256
   checksums, and record fingerprints; verify before replacing a selected backup.
-- Use full-backup archive format 6 for all eight databases. Accept earlier
-  formats 1 (three files), 2 (four files), 3 (five files), 4 (six files), and 5 (seven files); initialize missing owners in
+- Use full-backup archive format 7 for all ten databases. Accept earlier
+  formats 1 (three files), 2 (four files), 3 (five files), 4 (six files), 5 (seven files), and 6 (eight files); initialize missing owners in
   isolated staging, and rebuild derived Statistics after reopening. Preserve
   resumable restores started by older versions.
 - Validate complete archive contents, supported owner schemas, records,
