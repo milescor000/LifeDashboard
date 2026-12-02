@@ -92,57 +92,52 @@ class WishlistsUITests(unittest.TestCase):
             self.panel.add_button.click()
         return self.panel.profile
 
-    def test_add_edit_switch_restart_and_delete_confirmation(self):
-        self.assertIn('No people',self.panel.description.text());self.assertFalse(self.panel.editor.isEnabled())
-        alice=self.add_person('Alice');self.panel.editor.setPlainText('A book\nA scarf')
-        bob=self.add_person('Bob');self.assertEqual(self.panel.editor.toPlainText(),'')
-        self.panel.editor.setPlainText('A bell')
+    def set_budget(self,text):
+        self.panel.budget_amount.setText(text);self.panel.budget_amount.textEdited.emit(text)
+        return self.panel.flush()
+
+    def test_add_switch_restart_and_confirmed_delete_preserve_other_profiles(self):
+        self.assertIn('No people',self.panel.description.text());self.assertFalse(self.panel.budget_group.isEnabled())
+        alice=self.add_person('Alice');self.assertTrue(self.set_budget('50.00'))
+        bob=self.add_person('Bob');self.assertEqual(self.panel.budget_amount.text(),'')
+        self.assertTrue(self.set_budget('25.00'))
         self.panel.people.setCurrentIndex(self.panel.people.findData(alice.id))
-        self.assertEqual(self.panel.editor.toPlainText(),'A book\nA scarf')
-        self.assertEqual(self.window.wishlists_store.get_profile(bob.id).notes,'A bell')
+        self.assertEqual(self.panel.budget_amount.text(),'50.00')
         self.window.close();self.window.deleteLater();self.app.processEvents()
         self.window=HabitWindow(self.habits);self.window.show();self.window.navigate_by_name('Wishlists');self.panel=self.window.wishlists
-        self.assertEqual(self.panel.profile.id,alice.id)
-        self.assertEqual(self.panel.editor.toPlainText(),'A book\nA scarf')
+        self.assertEqual(self.panel.profile.id,alice.id);self.assertEqual(self.panel.budget_amount.text(),'50.00')
         with patch('life_dashboard.wishlists.QMessageBox.question',return_value=QMessageBox.StandardButton.No):self.panel.delete_button.click()
         self.assertIsNotNone(self.window.wishlists_store.get_profile(alice.id))
         with patch('life_dashboard.wishlists.QMessageBox.question',return_value=QMessageBox.StandardButton.Yes):self.panel.delete_button.click()
-        self.assertEqual(self.panel.profile.id,bob.id);self.assertEqual(self.panel.editor.toPlainText(),'A bell')
+        self.assertEqual(self.panel.profile.id,bob.id);self.assertEqual(self.panel.budget_amount.text(),'25.00')
         with patch('life_dashboard.wishlists.QMessageBox.question',return_value=QMessageBox.StandardButton.Yes):self.panel.delete_button.click()
-        self.assertFalse(self.panel.editor.isEnabled());self.assertIn('No people',self.panel.description.text())
+        self.assertFalse(self.panel.budget_group.isEnabled());self.assertIn('No people',self.panel.description.text())
 
-    def test_failed_autosave_retains_text_and_blocks_switching_until_retry(self):
-        alice=self.add_person('Alice');self.panel.editor.setPlainText('Original')
+    def test_failed_budget_save_retains_draft_and_blocks_switching_until_retry(self):
+        alice=self.add_person('Alice');self.set_budget('50.00')
         bob=self.add_person('Bob');self.panel.people.setCurrentIndex(self.panel.people.findData(alice.id))
-        with patch.object(self.window.wishlists_store,'save_notes',side_effect=OSError('disk unavailable')):
-            self.panel.editor.setPlainText('Unsaved gift ideas')
-            self.assertTrue(self.panel.dirty);self.assertIn('Not saved',self.panel.status.text())
-            self.panel.people.setCurrentIndex(self.panel.people.findData(bob.id))
-            self.window.navigate(0);self.window.refresh_all()
-            self.assertEqual(self.window.pages.currentIndex(),6)
-            self.assertEqual(self.panel.profile.id,alice.id)
-            self.assertEqual(self.panel.editor.toPlainText(),'Unsaved gift ideas')
-            self.assertEqual(self.window.wishlists_store.get_profile(alice.id).notes,'Original')
-            with patch('life_dashboard.habit_app.QMessageBox.warning'):
-                self.window.close()
+        with patch.object(self.window.wishlists_store,'save_budget',side_effect=OSError('disk unavailable')):
+            self.assertFalse(self.set_budget('75.00'))
+            self.assertTrue(self.panel.budget_dirty);self.assertIn('Not saved',self.panel.status.text())
+            self.panel.people.setCurrentIndex(self.panel.people.findData(bob.id));self.window.navigate(0);self.window.refresh_all()
+            self.assertEqual(self.window.pages.currentIndex(),6);self.assertEqual(self.panel.profile.id,alice.id)
+            self.assertEqual(self.panel.budget_amount.text(),'75.00')
+            self.assertEqual(self.window.wishlists_store.budget(alice.id)['amount'],5000)
+            with patch('life_dashboard.habit_app.QMessageBox.warning'):self.window.close()
             self.assertFalse(self.window.closing)
-        self.panel.retry_button.click()
-        self.assertFalse(self.panel.dirty)
-        self.assertEqual(self.window.wishlists_store.get_profile(alice.id).notes,'Unsaved gift ideas')
-        self.panel.people.setCurrentIndex(self.panel.people.findData(bob.id))
-        self.assertEqual(self.panel.editor.toPlainText(),'')
+        self.panel.retry_button.click();self.assertFalse(self.panel.budget_dirty)
+        self.assertEqual(self.window.wishlists_store.budget(alice.id)['amount'],7500)
+        self.panel.people.setCurrentIndex(self.panel.people.findData(bob.id));self.assertEqual(self.panel.budget_amount.text(),'')
 
-    def test_conflicting_external_edit_preserves_both_versions_until_reload_confirmed(self):
-        alice=self.add_person('Alice');self.panel.editor.setPlainText('Original')
+    def test_conflicting_budget_preserves_saved_value_until_reload_confirmed(self):
+        alice=self.add_person('Alice');self.set_budget('50.00')
         with closing(WishlistsStore(self.window.wishlists_store.path)) as other:
-            other.save_notes(other.get_profile(alice.id),'External update')
-        self.panel.editor.setPlainText('Local draft')
-        self.assertTrue(self.panel.dirty)
-        self.assertEqual(self.window.wishlists_store.get_profile(alice.id).notes,'External update')
+            other.save_budget(other.get_profile(alice.id),10000)
+        self.assertFalse(self.set_budget('75.00'));self.assertTrue(self.panel.budget_dirty)
         with patch('life_dashboard.wishlists.QMessageBox.question',return_value=QMessageBox.StandardButton.No):self.panel.reload_saved()
-        self.assertEqual(self.panel.editor.toPlainText(),'Local draft')
+        self.assertEqual(self.panel.budget_amount.text(),'75.00')
         with patch('life_dashboard.wishlists.QMessageBox.question',return_value=QMessageBox.StandardButton.Yes):self.panel.reload_saved()
-        self.assertFalse(self.panel.dirty);self.assertEqual(self.panel.editor.toPlainText(),'External update')
+        self.assertFalse(self.panel.budget_dirty);self.assertEqual(self.panel.budget_amount.text(),'100.00')
 
     def test_statistics_exposes_only_week_month_year(self):
         panel=self.window.statistics

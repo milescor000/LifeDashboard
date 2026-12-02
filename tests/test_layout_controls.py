@@ -37,11 +37,11 @@ class LayoutControlTests(unittest.TestCase):
 
     def test_headings_match_and_each_data_button_shows_only_its_file_path(self):
         w=self.window
-        for i,name in enumerate(('Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists')):
+        for i,name in enumerate(('Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do')):
             headings=[label.text() for label in w.pages.widget(i).findChildren(QLabel) if label.objectName()=='heading']
             self.assertEqual(headings,[name])
         self.assertFalse(any('Data locations' in b.text() for b in w.findChildren(QPushButton)))
-        for page,path,text in ((w.calendar,w.calendar_store.path,'Database location'),(w.habits,w.store.path,'Database location'),(w.macro_tracker,w.macro_store.path,'Database path'),(w.statistics,w.statistics_store.path,'Database path'),(w.scripture,w.scripture_store.path,'Database path'),(w.wishlists,w.wishlists_store.path,'Database path')):
+        for page,path,text in ((w.calendar,w.calendar_store.path,'Database location'),(w.habits,w.store.path,'Database location'),(w.macro_tracker,w.macro_store.path,'Database path'),(w.statistics,w.statistics_store.path,'Database path'),(w.scripture,w.scripture_store.path,'Database path'),(w.wishlists,w.wishlists_store.path,'Database path'),(w.todos,w.todo_store.path,'Database path')):
             control=next(b for b in page.findChildren(QPushButton) if b.text()==text)
             with patch('life_dashboard.calendar_app.QMessageBox.information') as show:
                 control.click();self.assertEqual(show.call_args.args[2],str(path))
@@ -59,13 +59,13 @@ class LayoutControlTests(unittest.TestCase):
         row=next(i for i in range(dialog.tabs.count()) if dialog.tabs.item(i).text()=='Calendar')
         dialog.tabs.item(row).setCheckState(Qt.CheckState.Checked)
         self.assertEqual(w.tab_list.item(0).text(),'Calendar')
-        self.assertEqual(w.preferences.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists'])
+        self.assertEqual(w.preferences.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do'])
         dialog.deleteLater()
 
     def test_all_widgets_can_be_hidden_reordered_and_restored_with_saved_preferences(self):
         w=self.window
-        for key in ('study','schedule'):
-            action=next(a for a in w.widgets_menu.actions() if a.isCheckable() and a.text()==('Study Time' if key=='study' else 'Week calendar'))
+        for key in ('study','schedule','todos'):
+            action=next(a for a in w.widgets_menu.actions() if a.isCheckable() and a.text()=={'study':'Study Time','schedule':'Week calendar','todos':'To-Do'}[key])
             action.trigger();self.app.processEvents()
         self.assertTrue(w.study.isHidden());self.assertTrue(w.schedule_widget.isHidden())
         self.assertTrue(w.widgets_button.isVisible())
@@ -114,7 +114,7 @@ class LayoutControlTests(unittest.TestCase):
         self.assertEqual(w.store.get_day(date.today()).credited,50)
         self.assertEqual(w.preferences.hidden_tabs(),['Calendar'])
         self.assertTrue(w.schedule_widget.isHidden())
-        self.assertEqual([w.tab_list.item(i).text() for i in range(w.tab_list.count())],['Habits','Macro Tracker','Statistics','Scripture Study','Wishlists'])
+        self.assertEqual([w.tab_list.item(i).text() for i in range(w.tab_list.count())],['Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do'])
         self.assertTrue(w.clock_timer.isActive());self.assertTrue(w.calendar.timer.isActive())
         dialog.deleteLater()
 

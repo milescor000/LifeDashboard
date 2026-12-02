@@ -1,14 +1,15 @@
 # LifeDashboard Requirements
 
 Current behavior of the Python/PySide6 Qt Widgets application on
-`feature/wishlists`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, and Wishlists. Launch instructions are
+`feature/to-do`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and To-Do. Launch instructions are
 in [README](../README.md); implementation choices are in [decisions](decisions.md).
 
 ## Interface and navigation
 
 - Use a black background, white text, green accents, and readable monospaced
   styling. Keep headings identical to sidebar labels and instructions concise.
-- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists to be hidden
+- Remove the LIFE DASHBOARD sidebar logo; keep navigation accessible.
+- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do to be hidden
   and visible tabs to be drag-reordered below Dashboard.
 - Keep Manage tabs accessible so hidden tabs can be restored. Save visibility
   and complete ordering immediately and restore them after restart.
@@ -34,9 +35,14 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
 - Reuse Calendar colors, event ordering, completion, editing, and moving.
   Measure wrapped event heights and use available day-box space. Expand only
   when more complete entries cannot fit; recalculate on resize.
-- Widgets menu controls visibility of Study Time and Week calendar. An
+- Widgets menu controls visibility of Study Time, Week calendar, and To-Do. An
   arrangement dialog provides Up/Down ordering. Persist both settings.
   Keep the menu and clock accessible even if every widget is hidden.
+
+- Add a bordered widget titled exactly To-Do, showing only the first five active tasks in saved priority
+  order, with an Open To-Do control and a useful empty state. Refresh after
+  creation, editing, completion, priority changes, scheduling, linked completion, and restoration.
+  Include this widget in saved visibility/order without resetting older layouts.
 
 ## Calendar
 
@@ -171,14 +177,19 @@ text on the dark menu.
 
 - Add a Statistics sidebar tab with the identical page heading. Preserve saved
   tab order/visibility; append the new tab to older valid saved orders.
-- Offer only Weekly, Monthly, and Yearly views; remove the redundant Up to date
+- In Summary, offer only Weekly, Monthly, and Yearly periods; remove the redundant Up to date
   selector. Accept legacy cached summaries in older backups and regenerate current
   summaries without touching raw habit history.
+- Keep the Summary footer concise, with explanations in tooltips. Fit all rows
+  for up to 20 habits without vertical scrolling at 1180×760; elide long text
+  rather than growing rows and retain full details in tooltips.
+- Delete every cached Statistics row for a habit in the same transaction as
+  deleting that habit/history. Remove it from plot choices and combined totals.
 - Calculate and persist weekly, monthly, and yearly summaries for
   every existing habit. Show completed/tracked days, percentage, and averages
   for numeric habits. Display percentages and measurements with two decimals
   while retaining calculation precision.
-- Limit all three views to the current local calendar year. Weeks run Sunday
+- Limit all three Summary periods to the current local calendar year. Weeks run Sunday
   through Saturday, clipped at January 1. Allow reviewing earlier weeks/months
   this year. Yearly covers January 1 through today; future
   dates never count as failures.
@@ -194,7 +205,7 @@ text on the dark menu.
   Use raw focus plus logged breaks for Study Time, presented in hours. Keep incompatible
   historical units in separate averages instead of combining them. Preserve
   the meaning of recorded historical types and targets.
-- In all three views, highlight the highest completion percentage green and
+- In all three Summary periods, highlight the highest completion percentage green and
   lowest red, including all ties. Exclude habits without tracked days. When the
   same value qualifies for both, use a split green/red highlight and explain it.
 - Refresh summaries after habit or Macro Tracker changes, at local day/year
@@ -203,6 +214,25 @@ text on the dark menu.
   separately. Reset those summaries on January 1 or the first subsequent launch;
   reclaim freed pages. Preserve all original habit logs, definitions, target
   history, calendar records, food logs, and saved preferences.
+
+- Keep Summary and Plots views within Statistics. Plots offers each existing
+  habit and All habits combined, with Weekly completion / Monthly completion.
+- Plot all elapsed weekly/monthly periods across the current local calendar
+  year. Use Sunday–Saturday weeks clipped at January 1, partial current periods,
+  and recorded targets/outcomes from the same saved summaries as the table.
+- Anchor the first individual plot point to the habit creation date if it falls
+  inside the first tracked period. Keep the full-year axis, but no line/point
+  may start before creation. Combined plots start at the earliest tracked date.
+- Use completed/tracked habit-days for individual percentages. For combined
+  percentages, sum completed and tracked counts across habits before dividing;
+  do not average per-habit percentages with unequal tracking spans.
+- Show a fixed 0.00–100.00% vertical axis and January–December date axis. Hover
+  details show dates, counts, and two-decimal percentages. Omit periods with zero
+  tracked days; show true 0.00% for tracked but unfulfilled days. Do not plot future
+  dates or dates before creation as failures.
+- Refresh plots after corrections and day/year rollover. Start fresh each January
+  1 while preserving all original habit history. Reuse Statistics schema 1;
+  plotting is read-only and requires no new data-owning database or dependencies.
 
 ## Scripture Study
 
@@ -245,6 +275,11 @@ text on the dark menu.
 
 ## Wishlists
 
+- Reduce visual density using separate Gift ideas and Budget views with generous
+  spacing. Remove Profile notes from every profile, but retain its saved text
+  in SQLite and full backups. Preserve category tabs and all saved data; view
+  switching must not discard draft budget values.
+
 - Add a Wishlists sidebar tab with a matching page heading. Preserve existing
   saved tab order/visibility and append Wishlists to older valid orders.
 - Create named profiles for gift recipients and switch between profiles.
@@ -268,8 +303,8 @@ text on the dark menu.
   both deletion and budget reset; stale confirmations cannot purchase changed lists.
 - Start empty and show useful Add person guidance when no profiles exist.
   Reject blank or duplicate names, including case-insensitive duplicates.
-- Save gift/category/selection changes immediately. Save profile notes as typed and
-  remember the selected profile across restarts. Refreshes must not erase drafts.
+- Save gift/category/selection changes immediately and remember the selected
+  profile across restarts. Refreshes must not erase budget drafts.
 - Confirm before deleting a profile and its gift list. Delete only that person;
   retain other profiles and all other tab data. Deleting the final person restores
   the empty state.
@@ -277,13 +312,36 @@ text on the dark menu.
   failure, retain the text, explain the failure, and offer Retry or confirmed
   Reload. Block profile/tab switching, closing, and backup/restore while a dirty
   draft cannot be saved. Never report a failed write as saved.
-- Preserve original freeform text as optional Profile notes. During the backed-up
+- Preserve original freeform text in storage/backups without a notes editor. During the backed-up
   schema-1 upgrade, copy each nonblank line to an unpriced General item exactly
   once. Keep repeated lines, original profiles/revisions/timestamps/selection,
   and exact original notes. Verify conversion and integrity before committing.
 - Persist profiles, categories, gifts/prices, budgets, revisions/timestamps, notes, and selected-person state
   in `wishlists.sqlite3`, with an independent versioned schema outside Git.
   Include Wishlists in the existing full-backup/restore flow.
+
+## To-Do
+
+- Provide a simple To-Do list with an identical sidebar/page heading; start empty.
+- Add/edit titles, confirm explicit deletion, and use manual priority order,
+  highest first, with dragging and Higher/Lower controls. Save immediately.
+- Completing a task deletes it; do not retain completed records or display a
+  completed-history control. Delete its linked Calendar entry in the same commit.
+- Schedule a task on a chosen planned work day as a brown untimed single-date
+  Scheduled to-do entry. Retain the task and link in To-Do. Scheduling an already
+  linked task updates its event rather than creating duplicates.
+- Calendar, its selected-day list, and Dashboard calendar completion delete both
+  linked records atomically. Preserve both on failure; reject stale changes.
+- Synchronize titles in either direction; Calendar moves/time edits stay supported.
+  Linked entries must retain the single-date To-do category. Explicit Calendar
+  deletion unlinks and preserves the task; explicit To-Do deletion deletes both.
+- Save links, active tasks, priorities, revisions, and timestamps in `todos.sqlite3`,
+  schema 2. Back up schema 1, verify active records unchanged, and purge its old
+  completed history. Keep the original backup. Do not reconstruct source tasks
+  removed by older one-way transfers or modify those unlinked Calendar entries.
+- Include both owners in full backup/restore. Accept schema-1 archives through
+  isolated upgrade, retain the source archive/safety copy, and validate cross-file
+  links before restore. Preserve saved tab/widget order and visibility.
 
 ## Local storage and recovery
 
@@ -298,7 +356,7 @@ Use the stable per-user LifeDashboard directory outside the repository:
 | Linux | Absolute `$XDG_DATA_HOME/LifeDashboard`; otherwise `~/.local/share/LifeDashboard` |
 
 - Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker
-  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; global UI preferences own `settings.sqlite3`.
+  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; global UI preferences own `settings.sqlite3`.
   Dashboard reads these owners and has no separate database. Paths do not depend on branch, checkout, or virtual environment.
 - Each data tab's Database location button displays its file path only. No
   folder-opening action or global/sidebar location button is provided.
@@ -318,7 +376,8 @@ Each file has its own `PRAGMA user_version`.
 | Macro Tracker 1 | `macro_foods`: reusable foods and serving nutrients. `macro_entries`: dated serving amounts and nutrient snapshots. `macro_goals`: effective-dated daily thresholds. `macro_habit_links`: stable IDs for the existing three Habits goals. |
 | Statistics 1 | `statistics_state`: current calendar year/calculation date. `habit_statistics`: per-habit period dates, completion counts/percentages, and numeric averages grouped by unit. Derived only; original records stay in Habits. |
 | Scripture Study 1 | `scripture_verses`: verified offline text and references. `scripture_progress`: next ordinal, reading cycle, revision. `scripture_entries`: session ID, verse/cycle, start/end timestamps, start-date habit credit, 600-second duration, notes, linked habit ID. |
-| Wishlists 2 | `wishlist_profiles`: stable ID, person name, original/optional notes, revision, timestamps. `wishlist_state`: selected profile ID. `wishlist_categories`: person-owned categories with one default. `wishlist_items`: person/category, gift name, nullable integer price in cents, budget selection. `wishlist_budgets`: nullable integer budget in cents per person. Composite foreign keys prevent cross-person category links. |
+| Wishlists 2 | `wishlist_profiles`: stable ID, person name, retained legacy notes (no UI editor), revision, timestamps. `wishlist_state`: selected profile ID. `wishlist_categories`: person-owned categories with one default. `wishlist_items`: person/category, gift name, nullable integer price in cents, budget selection. `wishlist_budgets`: nullable integer budget in cents per person. Composite foreign keys prevent cross-person category links. |
+| To-Do 2 | `todos`: stable ID, title, priority, revision, timestamps, unique nullable Calendar event ID. Legacy completion column remains zero; completed tasks are deleted. Linked scheduling/completion and title edits use attached SQLite transactions. |
 | Settings 1 | `preferences`: JSON values for tab order, hidden tabs, and Dashboard widget order/visibility. |
 
 Enforce foreign keys. Calendar children refer to stable event IDs; recurring
@@ -330,7 +389,8 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
 [Habits storage](../src/life_dashboard/habit_store.py),
 [preferences](../src/life_dashboard/preferences.py),
 [Scripture storage](../src/life_dashboard/scripture_store.py), and
-[Wishlists storage](../src/life_dashboard/wishlists_store.py).
+[Wishlists storage](../src/life_dashboard/wishlists_store.py), and
+[To-Do storage](../src/life_dashboard/todo_store.py).
 
 ### Compatibility and migrations
 
@@ -356,11 +416,11 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
 ### Full backup and restore
 
 - Keep Backup/restore accessible in the sidebar. Create one `.ldbackup` ZIP
-  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and settings/preferences.
+  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, and settings/preferences.
 - Pause writers for coherent SQLite snapshots. Include a manifest, SHA-256
   checksums, and record fingerprints; verify before replacing a selected backup.
-- Use full-backup archive format 5 for all seven databases. Accept earlier
-  formats 1 (three files), 2 (four files), 3 (five files), and 4 (six files); initialize missing owners in
+- Use full-backup archive format 6 for all eight databases. Accept earlier
+  formats 1 (three files), 2 (four files), 3 (five files), 4 (six files), and 5 (seven files); initialize missing owners in
   isolated staging, and rebuild derived Statistics after reopening. Preserve
   resumable restores started by older versions.
 - Validate complete archive contents, supported owner schemas, records,

@@ -3,7 +3,7 @@ import json
 from .calendar_store import StoreError, database_path
 from .sqlite_store import SQLiteStore
 
-TAB_IDS = ('Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists')
+TAB_IDS = ('Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do')
 
 
 class Preferences(SQLiteStore):
@@ -27,7 +27,7 @@ class Preferences(SQLiteStore):
         if row is None:
             return list(TAB_IDS)
         order = json.loads(row[0])
-        if (isinstance(order,list) and len(order) in (3,4,5,6)
+        if (isinstance(order,list) and len(order) in (3,4,5,6,7)
                 and all(isinstance(name,str) for name in order)
                 and set(order)==set(TAB_IDS[:len(order)]) and order[0]=='Dashboard'):
             order=order+list(TAB_IDS[len(order):])
@@ -63,16 +63,25 @@ class Preferences(SQLiteStore):
 
     def dashboard_layout(self):
         layout=self._value('dashboard_layout',[{'id':key,'visible':True} for key in WIDGET_IDS])
+        if (isinstance(layout,list) and len(layout)==2
+                and all(isinstance(entry,dict) and set(entry)=={'id','visible'} and type(entry['visible']) is bool
+                        and isinstance(entry['id'],str) for entry in layout)
+                and {entry['id'] for entry in layout}=={'study','schedule'}):
+            # Upgrade the returned layout without altering old archive fingerprints.
+            layout=layout+[{'id':'todos','visible':True}]
         validate_layout(layout)
         return layout
 
     def save_dashboard_layout(self,layout):
+        if (isinstance(layout,list) and len(layout)==2 and all(isinstance(e,dict) and set(e)=={'id','visible'}
+                and isinstance(e['id'],str) and type(e['visible']) is bool for e in layout)
+                and {e['id'] for e in layout}=={'study','schedule'}):layout=layout+[{'id':'todos','visible':True}]
         validate_layout(layout)
         self._save('dashboard_layout',layout)
 
 
-WIDGET_IDS=('study','schedule')
-WIDGET_NAMES={'study':'Study Time','schedule':'Week calendar'}
+WIDGET_IDS=('study','schedule','todos')
+WIDGET_NAMES={'study':'Study Time','schedule':'Week calendar','todos':'To-Do'}
 
 
 def validate_layout(layout):

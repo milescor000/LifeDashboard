@@ -1,5 +1,6 @@
 """Habit definitions, order, and raw daily logs in the Habits-owned database."""
 from dataclasses import dataclass, field
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 import math
 from uuid import uuid4
@@ -313,15 +314,32 @@ class HabitStore(SQLiteStore):
     def delete_habit(self, habit):
         if habit.id == 'study':
             raise ValueError('Study Time is required by the Dashboard and its focus/break accounting.')
-        with self.transaction():
-            self.connection.execute('DELETE FROM habit_logs WHERE habit_id=?', (habit.id,))
-            result = self.connection.execute('DELETE FROM habit_definitions WHERE id=? AND revision=?', (habit.id, habit.revision))
-            if result.rowcount != 1:
-                raise ConflictError('This habit changed elsewhere. Reload before deleting it.')
-            if habit.id == 'scripture':
-                self.connection.execute(
-                    """UPDATE habit_daily_logs SET scripture_done=0,revision=revision+1,
-                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE scripture_done!=0""")
+        with self._deletion_statistics() as has_statistics:
+            with self.transaction():
+                self.connection.execute('DELETE FROM habit_logs WHERE habit_id=?', (habit.id,))
+                result = self.connection.execute('DELETE FROM habit_definitions WHERE id=? AND revision=?', (habit.id, habit.revision))
+                if result.rowcount != 1:
+                    raise ConflictError('This habit changed elsewhere. Reload before deleting it.')
+                if has_statistics:self.connection.execute('DELETE FROM statistics_db.habit_statistics WHERE habit_id=?',(habit.id,))
+                if habit.id == 'scripture':
+                    self.connection.execute(
+                        """UPDATE habit_daily_logs SET scripture_done=0,revision=revision+1,
+                           updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE scripture_done!=0""")
+
+    @contextmanager
+    def _deletion_statistics(self):
+        path=self.path.with_name('statistics.sqlite3')
+        if not path.is_file():
+            yield False;return
+        self.connection.execute('ATTACH DATABASE ? AS statistics_db',(str(path),))
+        try:
+            if self.connection.execute('PRAGMA statistics_db.user_version').fetchone()[0]!=1:
+                raise StoreError('Unsupported Statistics database. The habit was not deleted.')
+            for schema in ('main','statistics_db'):
+                if self.connection.execute(f'PRAGMA {schema}.journal_mode').fetchone()[0] not in ('delete','truncate','persist'):
+                    raise StoreError('Close other app instances and reopen before deleting this habit.')
+            yield True
+        finally:self.connection.execute('DETACH DATABASE statistics_db')
 
     def reorder_habits(self, term, ids):
         if term not in ('long','short'):

@@ -14,6 +14,7 @@ from .statistics_service import StatisticsService
 from .scripture_store import ScriptureStore
 from .scripture_service import ScriptureService
 from .wishlists_store import WishlistsStore
+from .todo_store import TodoStore
 from .data_recovery import create_backup,restore_backup,validate_archive
 
 
@@ -49,7 +50,7 @@ class RecoveryDialog(QDialog):
         self.stores_closed=True
         if self.host.scripture.dialog is not None:self.host.scripture.dialog.reject()
         self.host.scripture_service.cancel()
-        for store in (self.host.wishlists_store,self.host.scripture_store,self.host.statistics_store,self.host.macro_store,self.host.calendar_store,self.host.store,self.host.preferences):store.close()
+        for store in (self.host.todo_store,self.host.wishlists_store,self.host.scripture_store,self.host.statistics_store,self.host.macro_store,self.host.calendar_store,self.host.store,self.host.preferences):store.close()
 
     def reopen_stores(self):
         opened=[]
@@ -63,6 +64,7 @@ class RecoveryDialog(QDialog):
             scripture=ScriptureStore(self.root/'scripture_study.sqlite3');opened.append(scripture)
             scripture_service=ScriptureService(scripture,habits)
             wishlists=WishlistsStore(self.root/'wishlists.sqlite3');opened.append(wishlists)
+            todos=TodoStore(self.root/'todos.sqlite3');opened.append(todos)
         except Exception:
             for store in opened:store.close()
             raise
@@ -73,6 +75,7 @@ class RecoveryDialog(QDialog):
         host.scripture_store=scripture;host.scripture_service=scripture_service
         host.wishlists_store=wishlists
         host.wishlists.profile=None
+        host.todo_store=todos
         host.calendar.store=calendar
         self.stores_closed=False
         host.tab_list.reload()

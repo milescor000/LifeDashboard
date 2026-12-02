@@ -1,9 +1,9 @@
 # LifeDashboard
 
 LifeDashboard is a local desktop app built with Python, PySide6, and Qt Widgets.
-The `feature/wishlists` prototype has seven tabs: **Dashboard**, **Calendar**,
-**Habits**, **Macro Tracker**, **Statistics**, **Scripture Study**, and **Wishlists**. It saves calendar entries, habit history, food
-logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, wishlists, and interface preferences locally.
+The `feature/to-do` prototype has eight tabs: **Dashboard**, **Calendar**,
+**Habits**, **Macro Tracker**, **Statistics**, **Scripture Study**, **Wishlists**, and **To-Do**. It saves calendar entries, habit history, food
+logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, wishlists, to-dos, and interface preferences locally.
 The interface uses a black background, white text, green accents, and monospaced
 text.
 
@@ -27,7 +27,7 @@ If the environment already exists, reuse it and run the last two commands.
 After replacing or moving the source folder, repeat the install command from
 that folder. Keep the application-data directory described below.
 
-For this prototype, download the ZIP from `feature/wishlists`, extract it
+For this prototype, download the ZIP from `feature/to-do`, extract it
 to a new folder, and run the install command from the folder containing
 `pyproject.toml`. An editable installation points to that specific folder;
 downloading a different ZIP alone does not change which copy Python runs.
@@ -72,9 +72,15 @@ Calendar data file.
 - The week calendar defaults to this Sunday–Saturday week. Arrows switch
   between this week and next week. Events use the available day-box height;
   `+N more…` opens the full list when entries overflow.
-- **Widgets** shows/hides Study Time and Week calendar. **Arrange widgets…**
+- **Widgets** shows/hides Study Time, Week calendar, and To-Do. **Arrange widgets…**
   provides Up/Down ordering. Visibility and order persist, and the menu remains
-  available when both widgets are hidden.
+  available when all widgets are hidden.
+
+- **To-Do** has its own bordered card and shows the first five active tasks in saved priority order.
+  **Open To-Do** opens the full list; completed tasks are deleted and disappear
+  from this preview. Scheduled tasks remain until completed. Long titles are shortened with full text in the tooltip.
+
+The sidebar starts with navigation; the LIFE DASHBOARD logo has been removed.
 
 ### Calendar
 
@@ -139,6 +145,29 @@ Calendar data file.
 
 ### Statistics
 
+- Summary has a short footer, with explanations in hover details. Its rows adapt
+  to the available height so up to 20 habits fit without a vertical scrollbar at
+  the supported 1180×760 window size. Very long text remains available in tooltips.
+- A habit's first plot point is anchored to its creation date when it was created
+  partway through a week/month. Earlier parts of that period do not count.
+- Deleting a habit deletes its cached Statistics rows with its history in one
+  transaction; the habit also disappears from plot choices and combined totals.
+
+- **Summary** keeps the existing Weekly, Monthly, and Yearly table. **Plots**
+  displays completion trends for the current local calendar year.
+- In Plots, choose a habit or **All habits combined**, then **Weekly completion**
+  or **Monthly completion**. The horizontal axis covers January–December; points
+  appear only for tracked periods through today. Current weeks/months are partial.
+- Completion is plotted from 0.00% to 100.00%. Hover over a point for its dates,
+  completed/tracked habit-days, and percentage. Before-creation/future dates are
+  excluded; no tracked days is blank, while tracked but unfulfilled days are 0.00%.
+- Combined completion is total completed habit-days divided by total tracked
+  habit-days, not an unweighted average of habits' percentages. Plots share the
+  table's recorded-goal and historical-outcome rules and update after corrections.
+- On January 1 (or the next launch), plots and derived summaries start the new
+  year. Original habit logs remain saved. Qt Charts is included with PySide6;
+  no additional plotting package or new database schema is required.
+
 - Choose Weekly, Monthly, or Yearly. Weekly and Monthly let you
   choose a date to review another period in the current calendar year.
 - Each habit shows completed/tracked days, completion percentage, and its
@@ -192,6 +221,12 @@ Calendar data file.
 
 ### Wishlists
 
+Use the separate **Gift ideas** and **Budget** views to keep only the controls
+for the current activity on screen. Category tabs stay within Gift ideas, and
+budgets keep their saved values as you switch views. Profile notes is removed
+from every profile; existing saved text is retained in the database and full
+backups but has no editor in the interface.
+
 - **Add person** creates a named profile for a gift recipient. Choose a person
   from the dropdown to switch between their lists.
 - Each person starts with a **General** category. Add category tabs to organize
@@ -212,9 +247,9 @@ Calendar data file.
   to blank. Other gifts, categories, people, and tabs remain unchanged.
 - Existing freeform lists upgrade once: every nonblank line becomes an unpriced
   gift in General, including repeated lines. The exact original text is retained
-  under **Profile notes**, which also supports optional autosaved notes. Editing
-  profile notes does not add, edit, or delete gift items. The selected person
-  reopens on restart.
+  in the database for compatibility and full backups. It is no longer displayed
+  or editable through a Profile notes tab. Gift items remain available under
+  Gift ideas. The selected person reopens on restart.
 - **Delete person…** asks for confirmation and deletes only that profile and its
   gift list. Other people and all other tabs keep their saved data. An empty
   collection shows Add person guidance and disabled gift/budget controls.
@@ -225,6 +260,31 @@ Calendar data file.
 - Profiles, categories, gifts, budgets, notes, and selection use `wishlists.sqlite3` in the
   same per-user application-data directory as the other databases. Full backup
   and restore includes them.
+
+### To-Do
+
+- Enter a task and press Enter or **Add task**. New tasks start at the bottom.
+- Priority runs from top to bottom. Drag tasks or use **↑ Higher / ↓ Lower**;
+  saved ordering also determines the Dashboard's first five tasks, in its
+  bordered widget titled **To-Do**.
+- Select a task to edit its title or delete it with confirmation. Checking a task
+  completes it by deleting it immediately. There is no completed-task history or
+  Show completed control. Explicitly deleting a linked task also deletes its event.
+- **Schedule in Calendar…** chooses the planned work day and creates one brown,
+  untimed, single-date Scheduled to-do event. The task stays in To-Do and on the
+  Dashboard, linked to that event. Scheduling again updates the same event's date.
+- Complete the task from either To-Do or Calendar to atomically delete both the
+  task and its linked event. This also works from the Dashboard calendar and the
+  standalone Calendar launcher. A failed write leaves both records intact.
+- Titles stay synchronized when edited in either location. Move the event in
+  Calendar as usual. A linked task must keep the Scheduled to-do event type.
+  Deleting only the Calendar entry unlinks it and keeps the task unscheduled.
+- Entries transferred by older builds remain unchanged Calendar events. Since
+  the older transfer removed their source tasks, they are not reconstructed or
+  automatically linked to unrelated tasks.
+- `todos.sqlite3`, schema 2, saves active tasks, priority, revisions, and Calendar
+  links. The schema-1 upgrade backs up the original file, verifies active records,
+  and removes old completed-task history. Its original backup is retained.
 
 ### Sidebar and saved preferences
 
@@ -248,9 +308,10 @@ section. Tab visibility/order and Dashboard layout survive restart.
 | `statistics.sqlite3` | Derived habit summaries for the current calendar year | 1 |
 | `scripture_study.sqlite3` | Verified verses, completed reflections, and reading progress | 1 |
 | `wishlists.sqlite3` | People, categories, gifts/prices, individual purchase budgets, notes, and selection | 2 |
+| `todos.sqlite3` | Active tasks, priority, revisions, and Calendar event links | 2 |
 | `settings.sqlite3` | Tab visibility/order and Dashboard layout | 1 |
 
-Calendar, Habits, Macro Tracker, Statistics, Scripture Study, and Wishlists each have a **Database path** button that
+Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and To-Do each have a **Database path** button that
 displays only its file path. Dashboard reads the databases and has no separate database.
 Print all locations without opening or creating files:
 
@@ -268,7 +329,7 @@ for schemas and compatibility details.
 
 Use **Backup/restore** in the sidebar:
 
-1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and settings/preferences. The completed archive is verified before it replaces
+1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, and settings/preferences. The completed archive is verified before it replaces
    an existing selected backup file.
 2. **Restore full backup…** validates the selected archive and asks for
    confirmation. Close other LifeDashboard instances first. The app creates a
@@ -303,8 +364,8 @@ and switch all three periods; select an earlier week/month this year. Confirm th
 food-name column is widest in Macro Tracker, then restart to check saved data.
 The automated checks simulate the annual reset using disposable databases.
 
-Full backups include seven databases (archive format 5). Older three-, four-,
-five-, and six-database backups remain supported; missing owners are initialized in staging.
+Full backups include eight databases (archive format 6). Older three-, four-,
+five-, six-, and seven-database backups remain supported; missing owners are initialized in staging.
 Restoring an older backup replaces all current tab data, including any Scripture
 notes or wishlists absent from that backup, after making a full safety backup of current data.
 
@@ -347,3 +408,24 @@ this build after upgrading; older builds may refuse the newer schema.
 Statistics now offers only Weekly, Monthly, and Yearly; the redundant Up to date
 view is removed. Earlier Statistics caches remain compatible and are refreshed
 without changing saved habit history.
+
+To review To-Do, add six tasks, move the last to the top, and check the Dashboard's
+first five. Schedule a task for tomorrow; confirm it remains in To-Do and appears
+once in brown on Calendar. Schedule it again and verify the event moves rather
+than duplicates. Complete one linked task in Calendar and another in To-Do; both
+records should disappear in either case. Restart to check saved priorities/links.
+There is no completed-task history. Full backup/restore includes eight databases
+(format 6) and supports both To-Do schema versions. Schema-1 archives upgrade in
+staging and retain their source archive; restoring removes old completed history
+under the current rules and retains a full safety backup of current data first.
+
+To review these refinements, confirm Dashboard's To-Do card has a border. Open
+Statistics → Plots, switch between weekly/monthly and individual/combined habits,
+and hover over a point. Correct an editable habit entry and confirm the plot
+updates. Wishlists should show only Gift ideas and Budget for every person; saved
+gifts, categories, and purchase plans should remain intact after restart.
+
+The To-Do schema upgrade retains `todos.before-v1-to-v2-*.sqlite3` beside the live
+database. Active IDs, titles, priorities, revisions, and timestamps are verified
+before commit. Backup validation also checks that each Calendar link points to a
+single-date Scheduled to-do entry. Keep using this build after upgrading.

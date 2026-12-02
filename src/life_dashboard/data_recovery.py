@@ -18,6 +18,7 @@ from .macro_store import MacroStore
 from .statistics_store import StatisticsStore
 from .scripture_store import ScriptureStore
 from .wishlists_store import WishlistsStore
+from .todo_store import TodoStore
 from .preferences import Preferences
 from .storage_migration import fingerprint, sync_directory, write_manifest
 
@@ -25,7 +26,8 @@ LEGACY_DATABASES=('calendar.sqlite3','habits.sqlite3','settings.sqlite3')
 PRE_STATISTICS_DATABASES=('calendar.sqlite3','habits.sqlite3','macro_tracker.sqlite3','settings.sqlite3')
 PRE_SCRIPTURE_DATABASES=PRE_STATISTICS_DATABASES+('statistics.sqlite3',)
 PRE_WISHLISTS_DATABASES=PRE_SCRIPTURE_DATABASES+('scripture_study.sqlite3',)
-DATABASES=PRE_WISHLISTS_DATABASES+('wishlists.sqlite3',)
+PRE_TODO_DATABASES=PRE_WISHLISTS_DATABASES+('wishlists.sqlite3',)
+DATABASES=PRE_TODO_DATABASES+('todos.sqlite3',)
 MAX_BYTES=512*1024*1024
 
 
@@ -54,6 +56,7 @@ def validate_owner(name,path):
               'statistics.sqlite3':{'statistics_state','habit_statistics'},
               'scripture_study.sqlite3':{'scripture_verses','scripture_progress','scripture_entries'},
               'wishlists.sqlite3':{'wishlist_profiles','wishlist_state'}|({'wishlist_categories','wishlist_items','wishlist_budgets'} if version>=2 else set()),
+              'todos.sqlite3':{'todos'},
               'settings.sqlite3':{'preferences'}}
     if tables!=expected[name]:raise StoreError(f'Unrecognized tables in {name}.')
     if name=='calendar.sqlite3':
@@ -125,6 +128,11 @@ def validate_owner(name,path):
             store.tab_order();store.hidden_tabs();store.dashboard_layout()
             for row in store.connection.execute('SELECT value FROM preferences'):json.loads(row[0])
         finally:store.close()
+    elif name=='todos.sqlite3':
+        if version not in (1,2):raise StoreError('Unsupported To-Do backup version.')
+        store=TodoStore(path)
+        try:store.validate()
+        finally:store.close()
     else:raise StoreError('Unknown backup owner.')
     fingerprint(path)
 
@@ -144,7 +152,7 @@ def validate_archive(archive,directory):
             if bundle.getinfo('manifest.json').file_size>65536:raise StoreError('Invalid backup manifest.')
             manifest=json.loads(bundle.read('manifest.json'))
             fmt=manifest.get('format') if isinstance(manifest,dict) else None
-            archive_databases=DATABASES if fmt==5 else PRE_WISHLISTS_DATABASES if fmt==4 else PRE_SCRIPTURE_DATABASES if fmt==3 else PRE_STATISTICS_DATABASES if fmt==2 else LEGACY_DATABASES if fmt==1 else ()
+            archive_databases=DATABASES if fmt==6 else PRE_TODO_DATABASES if fmt==5 else PRE_WISHLISTS_DATABASES if fmt==4 else PRE_SCRIPTURE_DATABASES if fmt==3 else PRE_STATISTICS_DATABASES if fmt==2 else LEGACY_DATABASES if fmt==1 else ()
             if (not isinstance(manifest,dict) or manifest.get('application')!='LifeDashboard'
                     or names!=set(archive_databases)|{'manifest.json'}
                     or not isinstance(manifest.get('files'),dict) or set(manifest['files'])!=set(archive_databases)):
@@ -176,6 +184,13 @@ def validate_archive(archive,directory):
             if fmt in (1,2,3,4):
                 wishlists=WishlistsStore(directory/'wishlists.sqlite3')
                 wishlists.close()
+            if fmt in (1,2,3,4,5):
+                todos=TodoStore(directory/'todos.sqlite3');todos.close()
+            with closing(sqlite3.connect(directory/'todos.sqlite3')) as links:
+                links.execute('ATTACH DATABASE ? AS calendar_db',(str(directory/'calendar.sqlite3'),))
+                if links.execute('''SELECT 1 FROM todos t LEFT JOIN calendar_db.calendar_events c ON c.id=t.calendar_event_id
+                    WHERE t.calendar_event_id IS NOT NULL AND (c.id IS NULL OR c.category!='To-do' OR c.start_date!=c.end_date)''').fetchone():
+                    raise StoreError('Invalid To-Do / Calendar link in backup.')
             return manifest
     except (BadZipFile,sqlite3.Error,ValueError,KeyError,TypeError,RuntimeError) as exc:
         raise StoreError(f'Invalid LifeDashboard backup: {exc}') from exc
@@ -209,7 +224,7 @@ def create_backup(directory,destination,*,_locked=False):
                 with closing(sqlite3.connect(path)) as reader,closing(sqlite3.connect(snapshot)) as target:
                     reader.backup(target)
                 files[name]={'sha256':file_hash(snapshot),'records':fingerprint(snapshot)}
-            manifest={'application':'LifeDashboard','format':5,'created_at':datetime.now(timezone.utc).isoformat(),'files':files}
+            manifest={'application':'LifeDashboard','format':6,'created_at':datetime.now(timezone.utc).isoformat(),'files':files}
             with ZipFile(temporary,'w',ZIP_DEFLATED) as bundle:
                 bundle.writestr('manifest.json',json.dumps(manifest,indent=2))
                 for name in DATABASES:bundle.write(work/name,name)
@@ -226,7 +241,7 @@ def create_backup(directory,destination,*,_locked=False):
 def _finish_restore(directory,manifest_path,manifest):
     file_names=set(manifest.get('files',{})) if isinstance(manifest,dict) and isinstance(manifest.get('files'),dict) else set()
     if (not isinstance(manifest,dict) or manifest.get('format')!=1 or manifest.get('phase')!='prepared'
-            or file_names not in (set(DATABASES),set(PRE_WISHLISTS_DATABASES),set(PRE_SCRIPTURE_DATABASES),set(PRE_STATISTICS_DATABASES),set(LEGACY_DATABASES))):
+            or file_names not in (set(DATABASES),set(PRE_TODO_DATABASES),set(PRE_WISHLISTS_DATABASES),set(PRE_SCRIPTURE_DATABASES),set(PRE_STATISTICS_DATABASES),set(LEGACY_DATABASES))):
         raise StoreError('Unrecognized restore state; data was not reset.')
     safety=directory/manifest['safety_backup']
     if safety.name!=manifest['safety_backup'] or not safety.is_file() or file_hash(safety)!=manifest['safety_hash']:
@@ -271,7 +286,7 @@ def resume_restore(directory):
         if not isinstance(manifest,dict) or manifest.get('format')!=1:raise StoreError('Unrecognized restore state.')
         if manifest.get('phase')=='complete':
             files=manifest.get('files',{})
-            if not isinstance(files,dict) or set(files) not in (set(DATABASES),set(PRE_WISHLISTS_DATABASES),set(PRE_SCRIPTURE_DATABASES),set(PRE_STATISTICS_DATABASES),set(LEGACY_DATABASES)):
+            if not isinstance(files,dict) or set(files) not in (set(DATABASES),set(PRE_TODO_DATABASES),set(PRE_WISHLISTS_DATABASES),set(PRE_SCRIPTURE_DATABASES),set(PRE_STATISTICS_DATABASES),set(LEGACY_DATABASES)):
                 raise StoreError('Unrecognized completed restore state.')
             if any(not (directory/name).exists() for name in files):
                 raise StoreError('A restored database is missing. No empty replacement was created.')

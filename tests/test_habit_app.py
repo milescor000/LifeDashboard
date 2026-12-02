@@ -57,8 +57,8 @@ class HabitAppTests(unittest.TestCase):
 
     def test_seven_sections_combined_widget_and_no_dashboard_scrollbar(self):
         w = self.window
-        self.assertEqual([w.dashboard_nav.text()]+[w.tab_list.item(i).text() for i in range(w.tab_list.count())], ['Dashboard', 'Calendar', 'Habits','Macro Tracker','Statistics','Scripture Study','Wishlists'])
-        self.assertEqual(w.pages.count(), 7)
+        self.assertEqual([w.dashboard_nav.text()]+[w.tab_list.item(i).text() for i in range(w.tab_list.count())], ['Dashboard', 'Calendar', 'Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do'])
+        self.assertEqual(w.pages.count(), 8)
         self.assertEqual(w.calendar.view_mode.currentText(), 'Week')
         self.assertEqual(w.calendar_store.list_entries(), [])
         self.assertEqual(w.store.list_days(), [])
@@ -390,12 +390,12 @@ class HabitAppTests(unittest.TestCase):
         w=self.window
         item=w.tab_list.takeItem(1);w.tab_list.insertItem(0,item)
         self.assertTrue(w.tab_list.persist())
-        self.assertEqual(w.preferences.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics','Scripture Study','Wishlists'])
+        self.assertEqual(w.preferences.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do'])
         w.navigate_by_name('Calendar');self.assertEqual(w.pages.currentIndex(),1)
         w.close();w.deleteLater();self.app.processEvents()
         self.window=HabitWindow(self.store);self.window.show();self.app.processEvents()
         self.assertEqual(self.window.dashboard_nav.text(),'Dashboard')
-        self.assertEqual([self.window.tab_list.item(i).text() for i in range(6)],['Habits','Calendar','Macro Tracker','Statistics','Scripture Study','Wishlists'])
+        self.assertEqual([self.window.tab_list.item(i).text() for i in range(7)],['Habits','Calendar','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do'])
         with self.assertRaises(ValueError):self.window.preferences.save_tab_order(['Habits','Dashboard','Calendar','Macro Tracker'])
 
     def test_dashboard_clock_refresh_uses_live_twelve_hour_time(self):

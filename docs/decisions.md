@@ -1,7 +1,7 @@
 # Project Decisions
 
-Implemented choices for the Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, and Wishlists app
-on `feature/wishlists`.
+Implemented choices for the Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and To-Do app
+on `feature/to-do`.
 [Requirements](requirements.md) describe the current behavior; [README](../README.md)
 contains launch and usage instructions.
 
@@ -11,10 +11,10 @@ contains launch and usage instructions.
 |---|---|
 | Platform | Local desktop application using Python 3.10+, PySide6, and Qt Widgets |
 | Appearance | Black background, white text, green accents, readable monospaced styling, and concise labels |
-| Tab headings | Exactly Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, and Wishlists, matching their sidebar labels |
-| Sidebar | Dashboard remains visible and first; other tabs can be hidden and drag-reordered; Manage tabs remains accessible |
+| Tab headings | Exactly Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, and To-Do, matching their sidebar labels |
+| Sidebar | No LIFE DASHBOARD logo; Dashboard remains visible and first; other tabs can be hidden and drag-reordered; Manage tabs remains accessible |
 | Dashboard header | Local date and live 12-hour AM/PM clock, independent of widget visibility |
-| Dashboard widgets | Combined Study Time and Week calendar; Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
+| Dashboard widgets | Combined Study Time, Week calendar, and bordered To-Do card (first five tasks); Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
 | Saved layout | Tab visibility/order and widget visibility/order persist in application settings |
 | Number presentation | Measurements, numeric targets/totals, and percentages display two decimals; dates and structural counts retain normal formatting; stored precision is preserved |
 
@@ -63,16 +63,16 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
+| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
 | Location | Stable per-user LifeDashboard application-data directory outside the repository, independent of branch, source folder, and virtual environment |
-| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 2, settings 1 |
+| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 2, To-Do 2, settings 1 |
 | Save behavior | Commit successful edits immediately; preserve unrelated records, timestamps, IDs, and numeric precision; guard study increments/corrections atomically |
 | Conflicts | Revisions reject stale calendar/definition edits; errors never substitute empty data or claim a failed write succeeded |
 | Database-location controls | Per-data-tab button displays only its file path; CLI prints all paths; no global location button |
 | Compatibility | Backed-up, verified migrations retain older records and recorded habit outcomes; unknown/newer/incomplete formats are refused |
 | Habits upgrade | Seed missing target history for schema 1 only; preserve schema 2 timelines. Explicit target-column lists support both fresh and altered files; verify original records and integrity before committing |
 | Recovered definitions | Preserve formerly archived habits and history; resolve duplicate recovered names while retaining original metadata; keep over-limit recovered collections and block adding until below 20 |
-| Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, settings/preferences, checksums, and record fingerprints; archive format 5 includes seven files; older three-/four-/five-/six-file archives initialize missing owners without discarding source data |
+| Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, settings/preferences, checksums, and record fingerprints; archive format 6 includes eight files; older three-/four-/five-/six-/seven-file archives initialize missing owners without discarding source data |
 | Restore | Validate before confirmation/replacement, create a full current-data safety backup, stage verified files, close handles, install and verify, then reload the app |
 | Interrupted work | Durable split/restore manifests allow startup recovery before normal access; changed/ambiguous files are refused rather than overwritten |
 | Privacy | Populated databases, sidecars, backup archives, and recovery state stay outside Git; verification uses temporary databases |
@@ -95,11 +95,16 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Scope | Weekly, Monthly, and Yearly; current local calendar year only |
+| Scope | Summary table: Weekly, Monthly, Yearly; Plots: Weekly/Monthly completion; current local calendar year only |
+| Plot selections | Each habit or All habits combined; fixed 0.00–100.00% axis, full January–December date range, partial current periods, hover dates/counts/percentages |
+| Combined plots | Sum completed habit-days / sum tracked habit-days; exclude untracked periods, pre-creation and future dates; true tracked zero is 0.00% |
+| Plot start | First point clipped to creation date inside its initial week/month; full-year axis retained; combined starts at earliest tracked date |
+| Deleted habits | Atomically remove all cached Statistics rows when deleting a habit/history; omit it from selectors and combined totals |
+| Plot ownership | Read-only Qt Charts view of existing Statistics schema-1 summaries; refresh after corrections/year rollover; no new dependencies or schema changes |
 | Periods | Sunday–Saturday weeks clipped at January 1; select previous weeks/months this year; Yearly means January 1 through today |
 | Completion | Completed / tracked elapsed days from creation, using recorded targets; include zero/missing and pending dates in the denominator; exclude future and pre-creation dates |
 | Averages | Mean of nonzero logged values in the selected period; exclude zero/missing samples; show — for no samples; use credited study hours and separate historical units |
-| Presentation | One row per habit in saved group/order; completion percentages and averages use two decimals; average-column heading matches the period |
+| Presentation | Compact Summary footer with tooltip details; fit up to 20 rows at 1180×760 without vertical scrolling; one row per habit in saved group/order; completion percentages and averages use two decimals; average-column heading matches the period |
 | Rankings | All highest completion cells green and all lowest red; habits without tracked days are unranked; split green/red when the same value is both |
 | Storage | Separate `statistics.sqlite3`, schema 1; save derived period summaries and calculation year/date; refresh on source changes and restart |
 | Retention | On January 1 or next launch, replace the prior year's summaries and reclaim pages; retain original Habits history and all other tab data |
@@ -126,14 +131,31 @@ contains launch and usage instructions.
 | Area | Decision |
 |---|---|
 | Profiles | Named gift recipients, with create/switch/delete controls; start empty |
+| View layout | Separate Gift ideas and Budget views; Profile notes removed for all people; retain existing text in SQLite/backups without an editor |
 | Gift ideas | Category tabs with separate tables; every item belongs to one person's category; General initially; item names/prices/category editable; gift deletion confirmed |
 | Categories | Add/rename; delete only empty non-default categories; retain one renameable default category |
 | Prices | Optional nonnegative exact integer cents; display two decimals; distinguish blank and zero |
 | Budgets | Independent saved amount and gift selections per person; checkbox selections across categories populate a separate live budget table; removing a selection keeps the gift |
 | Budget totals | Sum known prices; display remaining funds and unpriced count; allow highlighted negative balance; blank budget is unset |
 | Purchased | Confirm, atomically delete only selected gifts and reset that person's budget amount; keep other gifts/people/categories; reject stale confirmations |
-| Saving | Save item/category/selection changes immediately; budget on editing-finished or Save budget; notes as typed; remember selected person; retain drafts on errors |
-| Legacy notes | Back up schema 1; copy nonblank lines to General items once, including duplicates; preserve exact original text as optional profile notes; notes are separate from items |
+| Saving | Save item/category/selection changes immediately; budget on editing-finished or Save budget; remember selected person; retain drafts on errors |
+| Legacy notes | Back up schema 1; copy nonblank lines to General items once, including duplicates; preserve exact original text in storage/backups without a UI editor; notes are separate from items |
 | Deletion | Confirm removal of one person and their list; preserve every other person/tab; restore empty guidance after the last deletion |
 | Conflicts | Revision checks protect other-instance edits/deletes; failed drafts block switching/closing/restore until saved or explicitly reloaded |
-| Ownership | `wishlists.sqlite3`, schema 2; profiles, categories, items/prices, budgets, notes, revisions/timestamps, selection; full backup format 5 remains seven files and accepts both Wishlists schemas |
+| Ownership | `wishlists.sqlite3`, schema 2; profiles, categories, items/prices, budgets, notes, revisions/timestamps, selection; full backup format 6 contains eight files and accepts both Wishlists schemas |
+
+## To-Do
+
+| Area | Decision |
+|---|---|
+| Scope | Simple active list; empty initially; sidebar/page heading To-Do |
+| Priority | Manual highest-first order; drag and Higher/Lower; persist immediately; new tasks last |
+| Completion | Delete immediately, with no completed-task history; linked completion from either side atomically deletes both records |
+| Dashboard | Bordered widget titled To-Do, showing first five tasks; scheduled tasks remain until completed |
+| Scheduling | Chosen planned work date; retain task with unique Calendar link to one brown untimed event; rescheduling reuses it |
+| Edits | Titles synchronize both ways; Calendar moves/times allowed; linked type remains single-date Scheduled to-do |
+| Explicit deletion | To-Do deletion confirms and deletes both; Calendar deletion unlinks and keeps task unscheduled |
+| Atomicity | Attached SQLite transactions and rollback journals for scheduling, edits, and completion; failures/stale operations preserve data |
+| Ownership | `todos.sqlite3`, schema 2; active tasks/positions/revisions/timestamps/Calendar links; eight-file archive format 6 accepts schemas 1 and 2 |
+| Migration | Backup schema 1, preserve/verify all active records, purge completed rows, retain original; old unlinked Calendar transfers remain unchanged |
+| Recovery | Validate cross-file links; upgrade older archives in staging; keep source archives and pre-restore safety copies |
