@@ -160,12 +160,17 @@ review steps are in [README](../README.md).
 
 ## Implemented Grades and Quotes
 
-- [x] Separate Grades and Quotes tabs, headings, independent schema-1 databases,
+- [x] Separate Grades and Quotes tabs, headings, independent versioned databases,
   preserved sidebar preferences, and thirteen-file backup format 9.
 - [x] Permanent semester classes, per-class A/A− thresholds, manual weekly grade
   inputs, Sunday blank resets, and signed/colored previous-week comparisons.
-- [x] Maximum attainable A/A− feedback, exact hundredths, stale/week-boundary
-  protection, and confirmed New Semester with archived records retained.
+- [x] Current and maximum A/A−/Below A− labels without a “possible” suffix,
+  live form previews, and extra-credit percentages above 100 with exact hundredths.
+- [x] Backed-up, verified Grades schema-2 upgrade preserves active/archived
+  history, IDs, revisions, blanks/zeros, and order; older archives upgrade in
+  staging while retaining source archives and current-data safety backups.
+- [x] Stale/week-boundary protection and confirmed New Semester with archived
+  records retained.
 - [x] Quote create/edit/delete/full-text reading, optional attribution, and stable
   random daily Dashboard selection that survives restart and midnight rollover.
 - [x] Quote card fixed above existing widgets with empty state and bounded preview.
@@ -212,7 +217,7 @@ review steps are in [README](../README.md).
 ## Implemented storage and recovery
 
 - [x] Stable per-user files outside Git: Calendar schema 7, Habits schema 3,
-  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 2, To-Do schema 2, Grades schema 1, Quotes schema 1, Book Reviews schema 1, Movie Reviews schema 1, Pokemon schema 1, and application preferences schema 1.
+  Macro Tracker schema 1, Statistics schema 1, Scripture Study schema 1, Wishlists schema 2, To-Do schema 2, Grades schema 2, Quotes schema 1, Book Reviews schema 1, Movie Reviews schema 1, Pokemon schema 1, and application preferences schema 1.
 - [x] Immediate transactional saves, revision conflict checks, and retained
   precision, identifiers, timestamps, and history.
 - [x] Backed-up, verified compatibility migrations, including separate-file

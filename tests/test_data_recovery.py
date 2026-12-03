@@ -179,6 +179,31 @@ class RecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(StoreError,'Pokemon nickname'):restore_backup(archive,self.root,close)
             close.assert_not_called();self.assertEqual(self.snapshot(),before)
 
+    def test_old_grade_schema_archive_upgrades_in_staging_and_preserves_extra_credit_in_safety_copy(self):
+        with TemporaryDirectory() as folder:
+            work=Path(folder);manifest=validate_archive(self.archive,work);path=work/'grades.sqlite3';path.unlink()
+            with closing(sqlite3.connect(path,isolation_level=None)) as connection:
+                connection.executescript((Path(__file__).parent/'fixtures/grades_v1.sql').read_text())
+                connection.execute("INSERT INTO grade_semesters VALUES('legacy',?,1)",(self.day.isoformat(),))
+                connection.execute("INSERT INTO grade_classes VALUES('old-class','legacy','Original class',9300,9000,3)")
+                from life_dashboard.grades_store import week_start
+                connection.execute("INSERT INTO grade_weeks VALUES('old-class',?,9125,NULL,4)",(week_start(self.day).isoformat(),))
+            manifest['files']['grades.sqlite3']={'sha256':file_hash(path),'records':fingerprint(path)}
+            archive=self.root/'old-grades.ldbackup';self.rebuild_archive(archive,work,manifest);before=file_hash(archive)
+            course=self.grades.list_classes()[0]
+            self.grades.save_week(course,self.day,10525,11050,self.grades.week(course.id,self.day)['revision'])
+            safety=restore_backup(archive,self.root,self.close_stores);self.open_stores()
+            self.assertEqual(file_hash(archive),before)
+            self.assertEqual(self.grades.connection.execute('PRAGMA user_version').fetchone()[0],2)
+            restored=self.grades.week('old-class',self.day)
+            self.assertEqual((restored['current_grade'],restored['maximum_grade'],restored['revision']),(9125,None,4))
+            self.assertEqual(self.grades.list_classes()[0].name,'Original class')
+            with TemporaryDirectory() as verify:
+                validate_archive(safety,verify)
+                with closing(GradesStore(Path(verify)/'grades.sqlite3')) as store:
+                    self.assertEqual(store.week(course.id,self.day)['current_grade'],10525)
+                    self.assertEqual(store.week(course.id,self.day)['maximum_grade'],11050)
+
     def test_corrupt_archive_never_touches_current_data_or_closes_stores(self):
         invalid=self.root/'bad.ldbackup';invalid.write_bytes(b'not a backup')
         self.mutate();current=self.snapshot();close=unittest.mock.Mock()

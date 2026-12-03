@@ -388,14 +388,23 @@ text on the dark menu.
   without deleting prior values/classes. Preserve classes across January 1.
   Compare against the immediately preceding week only; missing values show —.
 - Show the signed change in percentage points, green positive/red negative/white
-  unchanged. Use maximum grade to report A possible / A− possible / Below A−.
-- Store percentages as integer hundredths, range 0–100, with two-decimal display.
+  unchanged. Show a letter beside both current and maximum percentages and
+  preview both in the entry form: A at/above the class's A cutoff, A− at/above
+  its A− cutoff, otherwise Below A−. Do not append “possible” to letter labels.
+- Accept non-negative weekly percentages above 100 for extra credit. Store
+  integer hundredths within SQLite's signed-integer capacity and display two
+  decimals; keep class threshold rules unchanged.
   Reject stale forms and forms crossing into a different week/semester while
   retaining their input for correction. Save valid changes immediately.
 - New Semester requires confirmation, archives the previous semester/classes/
   weekly records, and creates an empty active class list. Retain archived data
   in the database and backups; historical-semester UI is outside this prototype.
-- Own `grades.sqlite3`, version 1: semesters, classes/thresholds, weekly values.
+- Own `grades.sqlite3`, version 2: semesters, classes/thresholds, weekly values.
+  Before upgrading version 1, make and verify a retained database backup. Rebuild
+  only the weekly table to remove the 100% constraint, verifying every record,
+  ID, revision, row order, blank, and zero across active and archived semesters.
+  Roll back on failure. Validate both schema versions in full backups; upgrade
+  older versions in staging, preserving the source archive and safety copy.
 
 ## Quotes
 
@@ -488,7 +497,7 @@ Each file has its own `PRAGMA user_version`.
 | Scripture Study 1 | `scripture_verses`: verified offline text and references. `scripture_progress`: next ordinal, reading cycle, revision. `scripture_entries`: session ID, verse/cycle, start/end timestamps, start-date habit credit, 600-second duration, notes, linked habit ID. |
 | Wishlists 2 | `wishlist_profiles`: stable ID, person name, retained legacy notes (no UI editor), revision, timestamps. `wishlist_state`: selected profile ID. `wishlist_categories`: person-owned categories with one default. `wishlist_items`: person/category, gift name, nullable integer price in cents, budget selection. `wishlist_budgets`: nullable integer budget in cents per person. Composite foreign keys prevent cross-person category links. |
 | To-Do 2 | `todos`: stable ID, title, priority, revision, timestamps, unique nullable Calendar event ID. Legacy completion column remains zero; completed tasks are deleted. Linked scheduling/completion and title edits use attached SQLite transactions. |
-| Grades 1 | `grade_semesters`: one active semester, retained older semesters. `grade_classes`: names, A/A− thresholds, revisions, semester links. `grade_weeks`: Sunday week key, nullable current/maximum grades in hundredths, revision. |
+| Grades 2 | `grade_semesters`: one active semester, retained older semesters. `grade_classes`: names, A/A− thresholds, revisions, semester links. `grade_weeks`: Sunday week key, nullable non-negative current/maximum grades in integer hundredths including values above 100%, revision. |
 | Quotes 1 | `quotes`: text, attribution, revision. `quote_day`: local selection date and quote ID with safe nulling on deletion. |
 | Book Reviews 1 / Movie Reviews 1 | Independent `reviews` tables: stable ID, title, author (books required; movies empty), integer half-point score, and revision. |
 | Pokemon 1 | `pokemon_themes`: 18 type keys, multiline theme text, revision. `pokemon_nicknames`: stable ID, type foreign key, Pokemon/species, used nickname, revision; indexed by type. |

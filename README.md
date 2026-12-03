@@ -312,14 +312,21 @@ backups but has no editor in the interface.
 - Change compares the current grade with the immediately preceding week, in
   percentage points: positive green, negative red, unchanged white. Missing
   either value shows —; a skipped week does not reuse an older week's grade.
-- Maximum possible grade reports **A possible**, **A− possible**, or **Below A−**
-  using that class's thresholds, including equality at the cutoff. Percentages
-  range from 0 through 100 and display two decimals, stored as exact hundredths.
+- Both Current grade and Maximum possible grade show their percentage and
+  **A**, **A−**, or **Below A−**, using that class's saved cutoffs, including
+  equality at the cutoff. The entry form previews both letters. Percentages
+  may exceed 100 for extra credit and display two decimals, stored as exact
+  hundredths. Negative values are rejected; blank remains distinct from zero.
+  Class A/A− cutoffs retain their existing 0–100% range.
 - Classes remain until **New Semester**. After confirmation, it opens an empty
   class list. Previous semesters and weekly entries remain in storage/backups;
   there is no past-semester editing screen in this prototype.
-- Grades uses `grades.sqlite3`, independent schema 1, in the same application-data
-  directory as the other tabs. It is included in full backup/restore.
+- Grades uses `grades.sqlite3`, independent schema 2, in the same application-data
+  directory as the other tabs. The upgrade retains a verified original copy at
+  `grades.before-v1-to-v2-*.sqlite3` before removing the old 100% limit. All
+  semesters, classes, weekly values, blank/zero entries, IDs, and revisions stay
+  intact. Full backup/restore supports both Grades schemas; older archives
+  upgrade in staging without changing their source archive.
 
 ### Quotes
 
@@ -414,7 +421,7 @@ window height; Manage tabs and Backup/restore stay accessible.
 | `scripture_study.sqlite3` | Verified verses, completed reflections, and reading progress | 1 |
 | `wishlists.sqlite3` | People, categories, gifts/prices, individual purchase budgets, notes, and selection | 2 |
 | `todos.sqlite3` | Active tasks, priority, revisions, and Calendar event links | 2 |
-| `grades.sqlite3` | Semesters, permanent class definitions, weekly grades, and A/A− thresholds | 1 |
+| `grades.sqlite3` | Semesters, permanent class definitions, weekly grades including extra credit, and A/A− thresholds | 2 |
 | `quotes.sqlite3` | Quotes, optional attribution, and stable daily selection | 1 |
 | `book_reviews.sqlite3` | Book titles, authors, half-point scores, and revisions | 1 |
 | `movie_reviews.sqlite3` | Movie titles, half-point scores, and revisions | 1 |
@@ -541,8 +548,9 @@ database. Active IDs, titles, priorities, revisions, and timestamps are verified
 before commit. Backup validation also checks that each Calendar link points to a
 single-date Scheduled to-do entry. Keep using this build after upgrading.
 
-To review Grades, add a class with A=93 and A−=90, enter a current grade and a
-maximum of 92.50, and confirm A− possible. Restart and verify the values/class
+To review Grades, add a class with A=93 and A−=90, enter a current grade of 91.25
+and a maximum of 92.50, and confirm both show A−. Try 105.25 and 110.50; both should
+save with A beside them. Values below 90 show Below A−. Restart and verify the values/class
 remain. Sunday opens a blank week; comparison appears once both this week and
 last week have values. Cancel New Semester first, then confirm only when ready.
 For Quotes, add two quotes, edit one, and restart to confirm today's Dashboard

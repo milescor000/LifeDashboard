@@ -69,7 +69,7 @@ contains launch and usage instructions.
 |---|---|
 | Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; Book Reviews owns `book_reviews.sqlite3`; Movie Reviews owns `movie_reviews.sqlite3`; Pokemon owns `pokemon.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
 | Location | Stable per-user LifeDashboard application-data directory outside the repository, independent of branch, source folder, and virtual environment |
-| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 2, To-Do 2, Grades 1, Quotes 1, Book Reviews 1, Movie Reviews 1, Pokemon 1, settings 1 |
+| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 2, To-Do 2, Grades 2, Quotes 1, Book Reviews 1, Movie Reviews 1, Pokemon 1, settings 1 |
 | Save behavior | Commit successful edits immediately; preserve unrelated records, timestamps, IDs, and numeric precision; guard study increments/corrections atomically |
 | Conflicts | Revisions reject stale calendar/definition edits; errors never substitute empty data or claim a failed write succeeded |
 | Database-location controls | Per-data-tab button displays only its file path; CLI prints all paths; no global location button |
@@ -170,12 +170,13 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Ownership | Separate Grades tab and `grades.sqlite3`, schema 1; no connection to habit goals |
+| Ownership | Separate Grades tab and `grades.sqlite3`, schema 2; no connection to habit goals |
 | Classes | Permanent within semester; name plus per-class A/A− thresholds; editable without losing weekly values; no individual delete |
 | Weekly entry | Manual current/maximum percentage inputs; local Sunday reset shows blank fields; prior weeks retained; classes do not reset at New Year |
 | Comparison | Immediately preceding week's current grade only; signed percentage-point change; green positive/red negative/white equal; — if either value absent |
-| Attainable grade | Maximum ≥ A cutoff: A possible; else ≥ A−: A− possible; else Below A− |
-| Precision | Exact integer hundredths; 0–100%, two-decimal display; blank distinct from zero |
+| Letter display | Both current and maximum percentages show A at/above the class's A cutoff, A− at/above its A− cutoff, otherwise Below A−; form previews both; no “possible” suffix |
+| Precision | Non-negative weekly percentages may exceed 100% for extra credit; exact integer hundredths within SQLite capacity, two-decimal display; blank distinct from zero; class cutoffs stay 0–100% |
+| Upgrade/recovery | Back up and verify schema 1 before removing the weekly 100% cap; verify all saved rows, IDs, revisions, and ordering, with transactional rollback; retain the original copy; archives support Grades 1 and 2 with isolated staging upgrades |
 | Semester reset | Confirm New Semester; archive former classes/weekly values in storage/backups; start empty; no historical semester UI yet |
 | Conflicts | Revisions and active-week/semester guards; keep form input when saving fails |
 

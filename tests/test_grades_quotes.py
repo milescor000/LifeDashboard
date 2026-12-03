@@ -4,13 +4,14 @@ from datetime import date,timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import sqlite3
 from unittest.mock import patch
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication,QMessageBox
 
 from life_dashboard.calendar_store import ConflictError,StoreError
-from life_dashboard.grades_store import GradesStore,parse_percent,percent,week_start
+from life_dashboard.grades_store import GradesStore,parse_percent,percent,week_start,MAX_GRADE
 from life_dashboard.quotes_store import QuotesStore
 from life_dashboard.grades import ClassDialog,GradeDialog
 from life_dashboard.quotes import QuoteDialog
@@ -34,8 +35,8 @@ class GradesStoreTests(unittest.TestCase):
         self.assertIsNone(self.store.change(course,self.day))
         self.store.save_week(course,self.day,9150,9250,0)
         self.assertEqual(self.store.change(course,self.day),250)
-        self.assertEqual(self.store.potential(course,9250),'A− possible')
-        self.assertEqual(self.store.potential(course,9300),'A possible')
+        self.assertEqual(self.store.potential(course,9250),'A−')
+        self.assertEqual(self.store.potential(course,9300),'A')
         self.assertEqual(self.store.potential(course,8999),'Below A−')
         self.store.close();self.store=GradesStore(self.path,today=lambda:self.day)
         self.assertEqual(self.store.week(course.id,date(2026,12,5))['current_grade'],8900)
@@ -68,7 +69,7 @@ class GradesStoreTests(unittest.TestCase):
     def test_exact_values_blank_zero_and_invalid_thresholds(self):
         self.assertEqual(parse_percent('91.25%'),9125);self.assertEqual(percent(9125),'91.25%')
         self.assertEqual(parse_percent('0'),0);self.assertIsNone(parse_percent(''))
-        for text in ('NaN','Infinity','-1','100.01','1.001','1e4'):
+        for text in ('NaN','Infinity','-1','1.001','1e4'):
             with self.assertRaises(ValueError):parse_percent(text)
         for values in ((9000,9300),(9000,9000),(10001,9000)):
             with self.assertRaises(ValueError):self.store.save_class('Bad',*values)
@@ -76,10 +77,72 @@ class GradesStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.store.save_class(' MATH ',9300,9000)
         self.store.save_week(c,self.day,0,None,0);self.assertEqual(self.store.week(c.id,self.day)['current_grade'],0)
 
+    def test_extra_credit_precision_letter_cutoffs_change_and_restart(self):
+        course=self.store.save_class('Math',9300,9000)
+        self.assertEqual(parse_percent('105.25%'),10525)
+        self.assertEqual(percent(10525),'105.25%')
+        self.store.save_week(course,self.day,10001,10525,0)
+        self.day+=timedelta(days=1);self.store.save_week(course,self.day,10525,11050,0)
+        self.assertEqual(self.store.change(course,self.day),524)
+        for value,expected in ((11050,'A'),(9300,'A'),(9299,'A−'),(9000,'A−'),(8999,'Below A−'),(0,'Below A−'),(None,'—')):
+            self.assertEqual(self.store.potential(course,value),expected)
+        self.store.close();self.store=GradesStore(self.path,today=lambda:self.day)
+        self.assertEqual(self.store.week(course.id,self.day)['current_grade'],10525)
+        self.assertEqual(self.store.week(course.id,self.day)['maximum_grade'],11050)
+        self.store.validate()
+        self.assertEqual(parse_percent('92233720368547758.07'),MAX_GRADE)
+        for text in ('92233720368547758.08','9999999999999999999999999999'):
+            with self.assertRaises(ValueError):parse_percent(text)
+        for value in (-1,1.5,True,MAX_GRADE+1):
+            with self.assertRaises(ValueError):self.store.save_week(course,self.day,value,None,1)
+
     def test_newer_database_is_refused_without_reset(self):
         self.store.save_class('Keep',9300,9000);self.store.connection.execute('PRAGMA user_version=99');before=fingerprint(self.path)
         with self.assertRaises(StoreError):GradesStore(self.path)
         self.assertEqual(fingerprint(self.path),before)
+
+
+class GradesMigrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=TemporaryDirectory();self.path=Path(self.temp.name)/'grades.sqlite3'
+        with closing(sqlite3.connect(self.path,isolation_level=None)) as connection:
+            connection.executescript((Path(__file__).parent/'fixtures/grades_v1.sql').read_text())
+            connection.executemany('INSERT INTO grade_semesters VALUES(?,?,?)',[
+                ('old','2026-08-01',0),('active','2026-12-01',1)])
+            connection.executemany('INSERT INTO grade_classes(rowid,id,semester_id,name,a_threshold,a_minus_threshold,revision) VALUES(?,?,?,?,?,?,?)',[
+                (5,'archived','old','Past class',9500,9000,7),(9,'math','active','Math',9300,9000,3),(12,'writing','active','Writing',9400,9100,2)])
+            connection.executemany('INSERT INTO grade_weeks(rowid,class_id,week_start,current_grade,maximum_grade,revision) VALUES(?,?,?,?,?,?)',[
+                (2,'math','2026-11-22',0,10000,2),(8,'math','2026-11-29',9125,None,4),(14,'archived','2026-08-02',None,9550,6)])
+            self.original=GradesStore._snapshot(connection)
+        self.before=fingerprint(self.path)
+
+    def tearDown(self):self.temp.cleanup()
+
+    def test_version_one_upgrade_verifies_backup_and_preserves_all_history_ids_order_and_revisions(self):
+        with closing(GradesStore(self.path,today=lambda:date(2026,12,5))) as store:
+            self.assertEqual(store.connection.execute('PRAGMA user_version').fetchone()[0],2)
+            self.assertEqual(store._snapshot(store.connection),self.original)
+            self.assertEqual([c.name for c in store.list_classes()],['Math','Writing'])
+            course=store.list_classes()[0];store.save_week(course,date(2026,12,5),10525,11050,4)
+            store.validate()
+        backups=list(self.path.parent.glob('grades.before-v1-to-v2-*.sqlite3'))
+        self.assertEqual(len(backups),1);self.assertEqual(fingerprint(backups[0]),self.before)
+        with closing(GradesStore(self.path,today=lambda:date(2026,12,5))) as store:
+            self.assertEqual(store.week('math',date(2026,12,5))['current_grade'],10525)
+            self.assertEqual(store.week('archived',date(2026,8,2))['maximum_grade'],9550)
+        self.assertEqual(len(list(self.path.parent.glob('grades.before-v1-to-v2-*.sqlite3'))),1)
+
+    def test_failed_backup_never_changes_the_source(self):
+        with patch('life_dashboard.grades_store.backup_database',side_effect=OSError('disk unavailable')):
+            with self.assertRaises(OSError):GradesStore(self.path)
+        self.assertEqual(fingerprint(self.path),self.before)
+
+    def test_failed_migration_rolls_back_table_rename_and_retains_exact_backup(self):
+        with patch.object(GradesStore,'_create_weeks',side_effect=sqlite3.OperationalError('simulated schema failure')):
+            with self.assertRaises(sqlite3.OperationalError):GradesStore(self.path)
+        self.assertEqual(fingerprint(self.path),self.before)
+        backup=next(self.path.parent.glob('grades.before-v1-to-v2-*.sqlite3'))
+        self.assertEqual(fingerprint(backup),self.before)
 
 
 class QuotesStoreTests(unittest.TestCase):
@@ -136,11 +199,23 @@ class GradesQuotesUITests(unittest.TestCase):
             d=next(widget for widget in self.app.topLevelWidgets() if isinstance(widget,GradeDialog) and widget.isVisible())
             d.current.setText('91.25');d.maximum.setText('92.50');d.accept()
         QTimer.singleShot(0,enter);panel.enter_button.click()
-        self.assertEqual(panel.table.item(0,1).text(),'91.25%');self.assertIn('A− possible',panel.table.item(0,3).text())
+        self.assertEqual(panel.table.item(0,1).text(),'91.25% • A−');self.assertEqual(panel.table.item(0,3).text(),'92.50% • A−')
         with patch('life_dashboard.grades.QMessageBox.question',return_value=QMessageBox.StandardButton.No):panel.semester_button.click()
         self.assertEqual(panel.table.rowCount(),1)
         with patch('life_dashboard.grades.QMessageBox.question',return_value=QMessageBox.StandardButton.Yes):panel.semester_button.click()
         self.assertEqual(panel.table.rowCount(),0)
+
+    def test_extra_credit_dialog_previews_both_letters_and_table_omits_possible(self):
+        panel=self.window.grades;course=panel.store.save_class('Math',9300,9000)
+        panel.refresh();dialog=GradeDialog(panel,course)
+        for current,maximum,current_letter,maximum_letter in (
+                ('105.25','110.50','A','A'),('90','93','A−','A'),('89.99','89','Below A−','Below A−'),('','0','—','Below A−')):
+            dialog.current.setText(current);dialog.maximum.setText(maximum)
+            self.assertEqual(dialog.current_letter.text(),current_letter);self.assertEqual(dialog.potential.text(),maximum_letter)
+        dialog.current.setText('105.25');dialog.maximum.setText('110.50');dialog.accept();dialog.deleteLater();panel.refresh()
+        self.assertEqual(panel.table.item(0,1).text(),'105.25% • A')
+        self.assertEqual(panel.table.item(0,3).text(),'110.50% • A')
+        self.assertNotIn('possible',panel.table.item(0,3).text().lower())
 
     def test_grade_changes_green_red_white_and_sunday_refresh(self):
         store=self.window.grades_store;day=[date(2026,12,5)];store.today=lambda:day[0]

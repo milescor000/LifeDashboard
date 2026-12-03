@@ -145,7 +145,7 @@ def validate_owner(name,path):
         try:store.validate()
         finally:store.close()
     elif name in ('grades.sqlite3','quotes.sqlite3'):
-        if version!=1:raise StoreError(f'Unsupported {name} backup version.')
+        if version not in ((1,2) if name=='grades.sqlite3' else (1,)):raise StoreError(f'Unsupported {name} backup version.')
         store=GradesStore(path) if name=='grades.sqlite3' else QuotesStore(path)
         try:store.validate()
         finally:store.close()
