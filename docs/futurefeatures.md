@@ -15,12 +15,12 @@ tab. Use the items below as requirements when implementing each feature.
 ## Book Reviews
 ## Movie Reviews
 ## Pokemon
+## Animals
 
 <br>
 
 # Planned Tabs
 Ideas for tabs to be implemented later on.
 ## Budget
-## Animals
 ## Shopping List
 ## Recipes
