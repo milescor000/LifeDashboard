@@ -39,16 +39,20 @@ class GradeDialog(QDialog):
         layout.addRow(label(course.name));layout.addRow(label(f'Week of {week_start(self.day):%b %d, %Y}'))
         self.current=QLineEdit(input_text(saved['current_grade']));self.maximum=QLineEdit(input_text(saved['maximum_grade']))
         self.current.setPlaceholderText('Blank means not entered');self.maximum.setPlaceholderText('Blank means not entered')
-        layout.addRow('Current grade (%)',self.current);layout.addRow('Maximum possible (%)',self.maximum)
-        self.potential=label('');layout.addRow(self.potential)
-        self.maximum.textChanged.connect(self.preview);self.preview()
+        self.current.setToolTip('Extra credit above 100% is allowed. Use at most two decimal places.')
+        self.maximum.setToolTip(self.current.toolTip())
+        self.current_letter=label('');self.potential=label('')
+        layout.addRow('Current grade (%)',self.current);layout.addRow('Current letter',self.current_letter)
+        layout.addRow('Maximum possible (%)',self.maximum);layout.addRow('Maximum letter',self.potential)
+        self.current.textChanged.connect(self.preview);self.maximum.textChanged.connect(self.preview);self.preview()
         self.error=label('');self.error.setWordWrap(True);layout.addRow(self.error)
         actions=QDialogButtonBox(QDialogButtonBox.StandardButton.Save|QDialogButtonBox.StandardButton.Cancel)
         actions.accepted.connect(self.accept);actions.rejected.connect(self.reject);layout.addRow(actions)
 
     def preview(self):
-        try:self.potential.setText(self.panel.store.potential(self.course,parse_percent(self.maximum.text())))
-        except ValueError:self.potential.setText('Enter a percentage from 0 through 100.')
+        for editor,preview in ((self.current,self.current_letter),(self.maximum,self.potential)):
+            try:preview.setText(self.panel.store.potential(self.course,parse_percent(editor.text())))
+            except ValueError as error:preview.setText(str(error))
 
     def accept(self):
         try:self.panel.store.save_week(self.course,self.day,parse_percent(self.current.text()),parse_percent(self.maximum.text()),self.revision)
@@ -92,9 +96,10 @@ class GradesPanel(QWidget):
         for row,course in enumerate(self.courses):
             saved=self.store.week(course.id,today);change=self.store.change(course,today)
             delta='—' if change is None else f'{Decimal(change)/100:+.2f} pp' if change else '0.00 pp'
-            maximum=percent(saved['maximum_grade'])
+            current=percent(saved['current_grade']);maximum=percent(saved['maximum_grade'])
+            if saved['current_grade'] is not None:current+=' • '+self.store.potential(course,saved['current_grade'])
             if saved['maximum_grade'] is not None:maximum+=' • '+self.store.potential(course,saved['maximum_grade'])
-            for column,text in enumerate((course.name,percent(saved['current_grade']),delta,maximum)):
+            for column,text in enumerate((course.name,current,delta,maximum)):
                 item=QTableWidgetItem(text);item.setToolTip(f'{course.name}\nA: {percent(course.a_threshold)} • A−: {percent(course.a_minus_threshold)}\n{text}')
                 if column==2:item.setForeground(QColor('#8cf0ad' if change and change>0 else '#ff7878' if change and change<0 else '#ffffff'))
                 self.table.setItem(row,column,item)

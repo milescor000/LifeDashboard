@@ -31,6 +31,27 @@ class FoodEditor(QDialog):
         controls.accepted.connect(self.accept);controls.rejected.connect(self.reject);form.addRow(controls)
 
 
+class OneOffEntryDialog(FoodEditor):
+    def __init__(self,panel):
+        super().__init__(panel)
+        self.panel=panel;self.day=panel.day
+        self.setWindowTitle('Add one-off entry')
+        self.setMinimumWidth(440)
+        form=self.layout()
+        form.insertRow(0,label(f'Log to {self.day:%b %d, %Y} without adding to saved foods.\nEnter macros for one serving; the serving amount scales them.'))
+        self.servings=MeasurementEditor();self.servings.setMinimum(0.01);self.servings.load(1)
+        form.insertRow(form.rowCount()-1,'Servings',self.servings)
+        self.error=label('');form.insertRow(form.rowCount()-1,self.error)
+
+    def accept(self):
+        try:
+            self.panel.service.add_one_off_entry(self.day,self.name.text(),self.calories.precise_value(),
+                self.protein.precise_value(),self.sugar.precise_value(),self.servings.precise_value())
+        except self.panel.host.errors as error:
+            self.error.setText(str(error));return
+        super().accept()
+
+
 class FoodDatabaseDialog(QDialog):
     def __init__(self, panel):
         super().__init__(panel)
@@ -109,7 +130,10 @@ class MacroTrackerPanel(QWidget):
         self.summary=label('');root.addWidget(self.summary)
         foodbox=QGroupBox('Log food');food_layout=QVBoxLayout(foodbox)
         searchrow=QHBoxLayout();self.search=QLineEdit();self.search.setPlaceholderText('Search saved foods')
-        searchrow.addWidget(self.search,1);searchrow.addWidget(button('Manage foods…',self.manage_foods));food_layout.addLayout(searchrow)
+        searchrow.addWidget(self.search,1)
+        self.one_off_button=button('Add one-off…',self.add_one_off_entry)
+        self.one_off_button.setToolTip('Log a food to this day without adding it to the searchable saved-food list.')
+        searchrow.addWidget(self.one_off_button);searchrow.addWidget(button('Manage foods…',self.manage_foods));food_layout.addLayout(searchrow)
         pickrow=QHBoxLayout();self.results=QComboBox();self.amount=MeasurementEditor();self.amount.setMinimum(0.01);self.amount.load(1)
         self.amount.setToolTip('Serving amount; 1.00 equals the food’s listed serving.')
         self.add_entry_button=button('Add to day',self.add_entry)
@@ -167,6 +191,10 @@ class MacroTrackerPanel(QWidget):
         row=self.entries.currentRow()
         return self.entry_rows[row] if 0<=row<len(self.entry_rows) else None
 
+    def add_one_off_entry(self):
+        if OneOffEntryDialog(self).exec()!=QDialog.DialogCode.Accepted:return
+        self.host.refresh_all();self.refresh()
+
     def edit_entry(self):
         entry=self.selected_entry()
         if entry is None:return
@@ -214,3 +242,4 @@ class MacroTrackerPanel(QWidget):
         else:
             self.summary.setText(f"No food entries   •   Goals: {measurement(goals.calories_min)}–{measurement(goals.calories_max)} calories, ≥ {measurement(goals.protein_min)} g protein, ≤ {measurement(goals.added_sugar_max)} g added sugar")
         self.add_entry_button.setEnabled(self.day in (date.today(),date.today()-timedelta(days=1)))
+        self.one_off_button.setEnabled(self.add_entry_button.isEnabled())

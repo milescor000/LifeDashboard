@@ -6,12 +6,15 @@ import unittest
 from unittest.mock import patch
 import sqlite3
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication,QMessageBox
 
 from life_dashboard.habit_store import HabitStore
 from life_dashboard.macro_store import DEFAULT_GOALS,INITIAL_FOODS,MacroGoals,MacroStore
 from life_dashboard.macro_service import MacroService
 from life_dashboard.habit_app import HabitWindow
+from life_dashboard.macro_tracker import OneOffEntryDialog
+from life_dashboard.storage_migration import fingerprint
 
 
 class MacroTrackerTests(unittest.TestCase):
@@ -85,6 +88,88 @@ class MacroTrackerTests(unittest.TestCase):
         # Reopening service reuses the persisted links and habit definitions.
         MacroService(self.macros,self.habits)
         self.assertEqual([h.name for h in self.habits.list_habits()].count('Calorie Goal'),1)
+
+    def test_one_off_entries_persist_scale_and_update_habits_without_saving_foods(self):
+        foods=[tuple(row) for row in self.macros.connection.execute('SELECT * FROM macro_foods ORDER BY id')]
+        yesterday=self.today-timedelta(days=1)
+        entry=self.service.add_one_off_entry(self.today,'Occasional meal',200.125,10.25,3.75,1.5)
+        zero=self.service.add_one_off_entry(yesterday,'One-off zero',0,0,0)
+        self.assertIsNone(entry.food_id);self.assertIsNone(zero.food_id)
+        self.assertEqual(self.macros.totals_for_date(self.today),{'calories':300.1875,'protein':15.375,'added_sugar':5.625})
+        for metric,expected in (('calories',300.1875),('protein',15.375),('added_sugar',5.625)):
+            row=self.habits.connection.execute('SELECT value FROM habit_logs WHERE habit_id=? AND log_date=?',(self.service.links[metric],self.today.isoformat())).fetchone()
+            self.assertEqual(row['value'],expected)
+            self.assertIsNotNone(self.habits.connection.execute('SELECT 1 FROM habit_logs WHERE habit_id=? AND log_date=?',(self.service.links[metric],yesterday.isoformat())).fetchone())
+        self.assertEqual([tuple(row) for row in self.macros.connection.execute('SELECT * FROM macro_foods ORDER BY id')],foods)
+        self.macros.close();self.macros=MacroStore(self.root/'macro_tracker.sqlite3');self.service=MacroService(self.macros,self.habits)
+        self.assertEqual(self.macros.entries_for_date(self.today)[0],entry)
+        self.service.update_entry(entry.id,self.today,2)
+        self.assertEqual(self.macros.totals_for_date(self.today)['calories'],400.25)
+        self.service.delete_entry(entry.id,self.today)
+        self.assertEqual(self.macros.entries_for_date(self.today),[])
+        self.assertEqual(self.macros.list_foods('Occasional'),[])
+
+    def test_one_off_invalid_dates_values_and_failed_habit_sync_leave_data_unchanged(self):
+        before=(fingerprint(self.macros.path),fingerprint(self.habits.path))
+        for args in ((self.today-timedelta(days=2),'Meal',100,5,0),
+                     (self.today+timedelta(days=1),'Meal',100,5,0),
+                     (self.today,'  ',100,5,0),(self.today,'Meal',-1,5,0),
+                     (self.today,'Meal',100,float('nan'),0),(self.today,'Meal',100,5,float('inf')),
+                     (self.today,'Meal',100,5,0,0)):
+            with self.assertRaises(ValueError):self.service.add_one_off_entry(*args)
+        with patch.object(self.service,'_sync',side_effect=sqlite3.OperationalError('simulated habit save failure')):
+            with self.assertRaises(sqlite3.OperationalError):self.service.add_one_off_entry(self.today,'Meal',100,5,0)
+        self.assertEqual((fingerprint(self.macros.path),fingerprint(self.habits.path)),before)
+
+    def test_one_off_button_logs_selected_day_and_regular_amount_edit_and_delete_work(self):
+        window=HabitWindow(self.habits);self.addCleanup(window.close)
+        panel=window.macro_tracker;window.navigate(3)
+        foods=self.macros.list_foods()
+        for day in (self.today,self.today-timedelta(days=1)):
+            panel.select_day(day)
+            def enter():
+                dialog=next(d for d in self.app.topLevelWidgets() if isinstance(d,OneOffEntryDialog) and d.isVisible())
+                dialog.name.setText('Rare meal');dialog.calories.load(300);dialog.protein.load(20);dialog.sugar.load(4);dialog.servings.load(1.5)
+                dialog.accept()
+            QTimer.singleShot(0,enter);panel.one_off_button.click()
+            self.assertEqual(panel.entry_rows[0].log_date,day)
+            self.assertIsNone(panel.entry_rows[0].food_id)
+            self.assertEqual(panel.entries.item(0,2).text(),'450.00')
+        panel.search.setText('Rare meal');self.assertEqual(panel.results.count(),0)
+        panel.entries.setCurrentCell(0,0)
+        with patch('life_dashboard.macro_tracker.QInputDialog.getDouble',return_value=(2.0,True)):panel.edit_entry()
+        self.assertEqual(self.macros.totals_for_date(panel.day)['calories'],600)
+        panel.entries.setCurrentCell(0,0)
+        with patch('life_dashboard.macro_tracker.QMessageBox.question',return_value=QMessageBox.StandardButton.Yes):panel.delete_entry()
+        self.assertEqual(panel.entry_rows,[]);self.assertEqual(self.macros.list_foods(),foods)
+
+    def test_one_off_cancel_and_save_error_keep_library_and_drafts(self):
+        window=HabitWindow(self.habits);self.addCleanup(window.close);panel=window.macro_tracker
+        before=(fingerprint(self.macros.path),fingerprint(self.habits.path))
+        def cancel():
+            dialog=next(d for d in self.app.topLevelWidgets() if isinstance(d,OneOffEntryDialog) and d.isVisible())
+            dialog.name.setText('Canceled food');dialog.reject()
+        QTimer.singleShot(0,cancel);panel.one_off_button.click()
+        dialog=OneOffEntryDialog(panel);dialog.name.setText('Keep draft');dialog.calories.load(200)
+        with patch.object(panel.service,'add_one_off_entry',side_effect=OSError('disk unavailable')):dialog.accept()
+        self.assertEqual(dialog.name.text(),'Keep draft');self.assertEqual(dialog.calories.precise_value(),200)
+        self.assertIn('disk unavailable',dialog.error.text());dialog.reject();dialog.deleteLater()
+        self.assertEqual((fingerprint(self.macros.path),fingerprint(self.habits.path)),before)
+
+    def test_one_off_dialog_crossing_midnight_keeps_original_day_and_rechecks_lock(self):
+        window=HabitWindow(self.habits);self.addCleanup(window.close);panel=window.macro_tracker
+        today_dialog=OneOffEntryDialog(panel);today_dialog.name.setText('Late meal');today_dialog.calories.load(100)
+        panel.select_day(self.today-timedelta(days=1))
+        yesterday_dialog=OneOffEntryDialog(panel);yesterday_dialog.name.setText('Now locked');yesterday_dialog.calories.load(100)
+        following=self.today+timedelta(days=1)
+        validate=MacroStore.validate_editable_day
+        with patch.object(MacroStore,'validate_editable_day',side_effect=lambda day:validate(day,today=following)):
+            today_dialog.accept();yesterday_dialog.accept()
+        self.assertEqual(self.macros.entries_for_date(self.today)[0].food_name,'Late meal')
+        self.assertEqual(self.macros.entries_for_date(self.today-timedelta(days=1)),[])
+        self.assertIn('Only today and yesterday',yesterday_dialog.error.text())
+        self.assertEqual(yesterday_dialog.name.text(),'Now locked')
+        today_dialog.deleteLater();yesterday_dialog.reject();yesterday_dialog.deleteLater()
 
     def test_yesterday_food_does_not_backdate_existing_habits(self):
         # These represent pre-existing habits created today, rather than the

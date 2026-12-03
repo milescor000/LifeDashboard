@@ -1,7 +1,7 @@
 # Project Decisions
 
-Implemented choices for the Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, and Movie Reviews app
-on `feature/book-movie-reviews`.
+Implemented choices for the Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and Pokemon app
+on `feature/pokemon`.
 [Requirements](requirements.md) describe the current behavior; [README](../README.md)
 contains launch and usage instructions.
 
@@ -11,12 +11,14 @@ contains launch and usage instructions.
 |---|---|
 | Platform | Local desktop application using Python 3.10+, PySide6, and Qt Widgets |
 | Appearance | Black background, white text, green accents, readable monospaced styling, and concise labels |
-| Tab headings | Exactly Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, and Movie Reviews, matching their sidebar labels |
+| Tab headings | Exactly Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and Pokemon, matching their sidebar labels |
 | Sidebar | No LIFE DASHBOARD logo; Dashboard remains visible and first; other tabs can be hidden and drag-reordered; Manage tabs remains accessible |
 | Dashboard header | Local date and live 12-hour AM/PM clock, independent of widget visibility |
 | Dashboard quote | Always above the configurable widgets; random saved quote stable for the local day/restart; empty state and Open Quotes |
 | Dashboard widgets | Combined Study Time, Week calendar, and bordered To-Do card (first five tasks); Widgets menu controls visibility and an arrangement dialog provides Up/Down ordering |
 | Sidebar groups | One level of named expandable groups; Dashboard fixed above; unassigned tabs appear outside groups without a heading or indentation; create/rename/delete/assign/reorder in Manage groups; deleting a group leaves its tabs standalone and preserves data/visibility |
+| Group ordering | Drag sidebar group headers or Manage groups rows to reorder whole groups; ↑/↓ remains available; preserve contents, hidden membership, and collapse state |
+| Group assignment | Checklist shows the selected group's members for removal and only unassigned tabs for adding; remove from the current group before adding elsewhere; individual tab dragging only reorders within its existing group or standalone tabs |
 | Saved layout | Tab visibility/order/grouping, group expansion, review sorts, and widget visibility/order persist in application settings |
 | Number presentation | Measurements, numeric targets/totals, and percentages display two decimals; dates and structural counts retain normal formatting; stored precision is preserved |
 
@@ -65,16 +67,16 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; Book Reviews owns `book_reviews.sqlite3`; Movie Reviews owns `movie_reviews.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
+| Ownership | Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; Book Reviews owns `book_reviews.sqlite3`; Movie Reviews owns `movie_reviews.sqlite3`; Pokemon owns `pokemon.sqlite3`; global preferences own `settings.sqlite3`; Dashboard reads existing owners |
 | Location | Stable per-user LifeDashboard application-data directory outside the repository, independent of branch, source folder, and virtual environment |
-| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 2, To-Do 2, Grades 1, Quotes 1, Book Reviews 1, Movie Reviews 1, settings 1 |
+| Current schemas | Independent `PRAGMA user_version`: Calendar 7, Habits 3, Macro Tracker 1, Statistics 1, Scripture Study 1, Wishlists 2, To-Do 2, Grades 2, Quotes 1, Book Reviews 1, Movie Reviews 1, Pokemon 1, settings 1 |
 | Save behavior | Commit successful edits immediately; preserve unrelated records, timestamps, IDs, and numeric precision; guard study increments/corrections atomically |
 | Conflicts | Revisions reject stale calendar/definition edits; errors never substitute empty data or claim a failed write succeeded |
 | Database-location controls | Per-data-tab button displays only its file path; CLI prints all paths; no global location button |
 | Compatibility | Backed-up, verified migrations retain older records and recorded habit outcomes; unknown/newer/incomplete formats are refused |
 | Habits upgrade | Seed missing target history for schema 1 only; preserve schema 2 timelines. Explicit target-column lists support both fresh and altered files; verify original records and integrity before committing |
 | Recovered definitions | Preserve formerly archived habits and history; resolve duplicate recovered names while retaining original metadata; keep over-limit recovered collections and block adding until below 20 |
-| Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, settings/preferences, checksums, and record fingerprints; archive format 8 includes twelve files; older three-/four-/five-/six-/seven-/eight-/ten-file archives initialize missing owners without discarding source data |
+| Full backup | One validated `.ldbackup` archive contains Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, Pokemon, settings/preferences, checksums, and record fingerprints; archive format 9 includes thirteen database files; older three-/four-/five-/six-/seven-/eight-/ten-/twelve-file archives initialize missing owners without discarding source data |
 | Restore | Validate before confirmation/replacement, create a full current-data safety backup, stage verified files, close handles, install and verify, then reload the app |
 | Interrupted work | Durable split/restore manifests allow startup recovery before normal access; changed/ambiguous files are refused rather than overwritten |
 | Privacy | Populated databases, sidecars, backup archives, and recovery state stay outside Git; verification uses temporary databases |
@@ -85,6 +87,7 @@ contains launch and usage instructions.
 |---|---|
 | Initial database | Import the workbook's Macro Database rows into `macro_tracker.sqlite3`; each row is one serving with calories, protein, and added sugar |
 | Daily entries | Search saved foods and log a serving multiplier for today or yesterday only; older and future dates are locked |
+| One-off entries | Add a named nutrient snapshot and serving multiplier directly to the selected day, with `food_id` NULL; no saved-food/search entry; normal totals, habit updates, amount edits, deletion, and backup inclusion; schema stays at version 1 |
 | Food library | Foods can be added, edited, or deleted. Existing entries retain their nutrient snapshots when a food definition changes or is removed |
 | Starting goals | 1,900–2,100 calories, at least 152 g protein, and at most 20 g added sugar |
 | Habit connection | Update the existing Calorie Goal, Protein Goal, and Sugar Goal habits by stable IDs; never create duplicates when present |
@@ -145,7 +148,7 @@ contains launch and usage instructions.
 | Legacy notes | Back up schema 1; copy nonblank lines to General items once, including duplicates; preserve exact original text in storage/backups without a UI editor; notes are separate from items |
 | Deletion | Confirm removal of one person and their list; preserve every other person/tab; restore empty guidance after the last deletion |
 | Conflicts | Revision checks protect other-instance edits/deletes; failed drafts block switching/closing/restore until saved or explicitly reloaded |
-| Ownership | `wishlists.sqlite3`, schema 2; profiles, categories, items/prices, budgets, notes, revisions/timestamps, selection; full backup format 8 contains twelve files and accepts both Wishlists schemas |
+| Ownership | `wishlists.sqlite3`, schema 2; profiles, categories, items/prices, budgets, notes, revisions/timestamps, selection; full backup format 9 contains thirteen files and accepts both Wishlists schemas |
 
 ## To-Do
 
@@ -159,7 +162,7 @@ contains launch and usage instructions.
 | Edits | Titles synchronize both ways; Calendar moves/times allowed; linked type remains single-date Scheduled to-do |
 | Explicit deletion | To-Do deletion confirms and deletes both; Calendar deletion unlinks and keeps task unscheduled |
 | Atomicity | Attached SQLite transactions and rollback journals for scheduling, edits, and completion; failures/stale operations preserve data |
-| Ownership | `todos.sqlite3`, schema 2; active tasks/positions/revisions/timestamps/Calendar links; twelve-file archive format 8 accepts schemas 1 and 2 |
+| Ownership | `todos.sqlite3`, schema 2; active tasks/positions/revisions/timestamps/Calendar links; thirteen-file archive format 9 accepts schemas 1 and 2 |
 | Migration | Backup schema 1, preserve/verify all active records, purge completed rows, retain original; old unlinked Calendar transfers remain unchanged |
 | Recovery | Validate cross-file links; upgrade older archives in staging; keep source archives and pre-restore safety copies |
 
@@ -167,12 +170,13 @@ contains launch and usage instructions.
 
 | Area | Decision |
 |---|---|
-| Ownership | Separate Grades tab and `grades.sqlite3`, schema 1; no connection to habit goals |
+| Ownership | Separate Grades tab and `grades.sqlite3`, schema 2; no connection to habit goals |
 | Classes | Permanent within semester; name plus per-class A/A− thresholds; editable without losing weekly values; no individual delete |
 | Weekly entry | Manual current/maximum percentage inputs; local Sunday reset shows blank fields; prior weeks retained; classes do not reset at New Year |
 | Comparison | Immediately preceding week's current grade only; signed percentage-point change; green positive/red negative/white equal; — if either value absent |
-| Attainable grade | Maximum ≥ A cutoff: A possible; else ≥ A−: A− possible; else Below A− |
-| Precision | Exact integer hundredths; 0–100%, two-decimal display; blank distinct from zero |
+| Letter display | Both current and maximum percentages show A at/above the class's A cutoff, A− at/above its A− cutoff, otherwise Below A−; form previews both; no “possible” suffix |
+| Precision | Non-negative weekly percentages may exceed 100% for extra credit; exact integer hundredths within SQLite capacity, two-decimal display; blank distinct from zero; class cutoffs stay 0–100% |
+| Upgrade/recovery | Back up and verify schema 1 before removing the weekly 100% cap; verify all saved rows, IDs, revisions, and ordering, with transactional rollback; retain the original copy; archives support Grades 1 and 2 with isolated staging upgrades |
 | Semester reset | Confirm New Semester; archive former classes/weekly values in storage/backups; start empty; no historical semester UI yet |
 | Conflicts | Revisions and active-week/semester guards; keep form input when saving fails |
 
@@ -185,7 +189,7 @@ contains launch and usage instructions.
 | Daily quote | Random saved quote selected once per local day, persisted across restarts; can repeat on different days |
 | Collection changes | Adding preserves today's choice; editing updates its text; deleting selected quote chooses a replacement or empty state |
 | Dashboard | Quote of the day always at top, above configurable widgets; bounded preview, full-text tooltip, Open Quotes |
-| Recovery | Full backup format 8 contains twelve files; older formats 1–7 initialize absent owners in staging, preserving source/safety copies |
+| Recovery | Full backup format 9 contains thirteen files; older formats 1–8 initialize absent owners in staging, preserving source/safety copies |
 
 ## Book Reviews and Movie Reviews
 
@@ -197,4 +201,16 @@ contains launch and usage instructions.
 | Sorting | Title A–Z (case-insensitive), score high-to-low, score low-to-high; deterministic title/author/ID ties; per-tab saved sort; fully enclosed dropdown border with inset arrow on both pages |
 | Edits | Immediate saves, revision guards, failed draft retention, confirmed deletion |
 | Ownership | `book_reviews.sqlite3` and `movie_reviews.sqlite3`, independent schema 1; Settings owns grouping/sort UI preferences |
-| Recovery | Archive format 8 contains twelve files; formats 1–7 accepted; validate both review owners and group/sort settings before restore |
+| Recovery | Archive format 9 contains thirteen files; formats 1–8 accepted; validate both review owners and group/sort settings before restore |
+
+## Pokemon
+
+| Area | Decision |
+|---|---|
+| Scope | Pokemon Unbound nickname notebook; sidebar and heading both Pokemon; initially empty personal data |
+| Types | All 18 standard Pokemon types, each with an independent multiline nickname theme |
+| Records | Free-text Pokemon/species and used nickname, assigned to one chosen theme type; user chooses for dual types; repeated names are separate records |
+| Management | Save/Cancel theme editor; add/edit records, change their type, and confirm deletion; table columns Used nickname then Pokemon / species; retain sorting by case-insensitive species/nickname and stable ID |
+| Data safety | Immediate saves, stable record IDs, revision conflict protection, retained failed form drafts; deleting a record leaves all themes intact |
+| Ownership | `pokemon.sqlite3`, independent schema 1; no changes to existing owner schemas; append tab to saved orders while preserving visibility/groups |
+| Recovery | Thirteen-file archive format 9 includes Pokemon; formats 1–8 supported with empty missing owners in staging and a verified full pre-restore safety copy |

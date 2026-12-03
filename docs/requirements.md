@@ -1,7 +1,7 @@
 # LifeDashboard Requirements
 
 Current behavior of the Python/PySide6 Qt Widgets application on
-`feature/book-movie-reviews`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, and Movie Reviews. Launch instructions are
+`feature/pokemon`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and Pokemon. Launch instructions are
 in [README](../README.md); implementation choices are in [decisions](decisions.md).
 
 ## Interface and navigation
@@ -9,17 +9,26 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
 - Use a black background, white text, green accents, and readable monospaced
   styling. Keep headings identical to sidebar labels and instructions concise.
 - Remove the LIFE DASHBOARD sidebar logo; keep navigation accessible.
-- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do/Grades/Quotes/Book Reviews/Movie Reviews to be hidden
+- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do/Grades/Quotes/Book Reviews/Movie Reviews/Pokemon to be hidden
   and visible tabs to be drag-reordered below Dashboard.
 - Support one level of named, expandable sidebar groups. Manage tabs → Manage
   groups adds/renames/deletes groups, assigns tabs, and changes group order.
+  Reorder whole groups by dragging sidebar headers or rows in Manage groups;
+  retain the ↑/↓ alternative. Save the order, preserving each group's members,
+  hidden tabs, and expanded/collapsed state; Dashboard stays fixed above groups.
   Deleting a group moves its tabs outside the remaining groups without deleting
   records or changing their visibility.
 - Each non-Dashboard tab belongs to at most one group. Keep Dashboard fixed
   above all groups. Show unassigned/new tabs as unindented standalone rows after
   the groups, with no heading or labeled block.
-- Drag tabs to reorder within/between expanded groups; preserve hidden-tab
-  membership, group names/order/expanded state, and existing flat order. Opening
+- The selected group's checklist contains its checked members for removal and
+  unchecked unassigned tabs for addition. Omit Dashboard and tabs assigned to
+  other groups. To move a tab between groups, remove it from the source first,
+  then add it to the destination. Reject stale attempts to take another group's
+  tab instead of silently reassigning it.
+- Drag tabs to reorder within their own group or among standalone tabs;
+  do not change membership by dragging across groups. Preserve hidden-tab
+  positions, group names/order/expanded state, and existing flat order. Opening
   a grouped tab from Dashboard expands its group without unhiding hidden tabs.
 - Scroll the sidebar when needed while keeping Manage tabs/Backup accessible.
 - Keep Manage tabs accessible so hidden tabs can be restored. Save visibility
@@ -158,6 +167,11 @@ text on the dark menu.
 - Display a tab titled “Macro Tracker,” with the page heading identical to the sidebar text.
 - Search the saved food database, select a food, enter serving amount (1.00 is the listed serving), and scale its calories, protein, and added sugar.
 - Seed the initial saved-food database from the workbook’s Macro Database sheet. Allow adding, editing, and deleting reusable foods; existing logs preserve their food/nutrient snapshots.
+- Offer Add one-off to log a name, per-serving calories/protein/added sugar,
+  and serving multiplier to the selected editable day without inserting a
+  reusable food. Persist the entry with no food-library link; include it in
+  totals, linked habits, and backups, with normal amount editing/deletion.
+  Keep the form's original date across midnight and retain drafts on save errors.
 - Permit food logging, correction, and deletion for today and yesterday only. Older and future dates are locked. A dated food entry with zero nutrient values remains distinct from an empty food log.
 - Start with 1,900–2,100 calories, at least 152 g protein, and at most 20 g added sugar. Goals are adjustable in this tab. Goal changes take effect from the change date forward; earlier goal history and completion outcomes stay unchanged.
 - Link to the existing Calorie Goal, Protein Goal, and Sugar Goal Habits by stable IDs. Do not create duplicates when those definitions already exist. Update their numeric values and completion statuses when food entries or goals change.
@@ -374,14 +388,23 @@ text on the dark menu.
   without deleting prior values/classes. Preserve classes across January 1.
   Compare against the immediately preceding week only; missing values show —.
 - Show the signed change in percentage points, green positive/red negative/white
-  unchanged. Use maximum grade to report A possible / A− possible / Below A−.
-- Store percentages as integer hundredths, range 0–100, with two-decimal display.
+  unchanged. Show a letter beside both current and maximum percentages and
+  preview both in the entry form: A at/above the class's A cutoff, A− at/above
+  its A− cutoff, otherwise Below A−. Do not append “possible” to letter labels.
+- Accept non-negative weekly percentages above 100 for extra credit. Store
+  integer hundredths within SQLite's signed-integer capacity and display two
+  decimals; keep class threshold rules unchanged.
   Reject stale forms and forms crossing into a different week/semester while
   retaining their input for correction. Save valid changes immediately.
 - New Semester requires confirmation, archives the previous semester/classes/
   weekly records, and creates an empty active class list. Retain archived data
   in the database and backups; historical-semester UI is outside this prototype.
-- Own `grades.sqlite3`, version 1: semesters, classes/thresholds, weekly values.
+- Own `grades.sqlite3`, version 2: semesters, classes/thresholds, weekly values.
+  Before upgrading version 1, make and verify a retained database backup. Rebuild
+  only the weekly table to remove the 100% constraint, verifying every record,
+  ID, revision, row order, blank, and zero across active and archived semesters.
+  Roll back on failure. Validate both schema versions in full backups; upgrade
+  older versions in staging, preserving the source archive and safety copy.
 
 ## Quotes
 
@@ -415,6 +438,30 @@ text on the dark menu.
   Include records and UI preferences in full backup/restore. Initialize absent
   owners in staging for older backups, retaining source and safety copies.
 
+## Pokemon
+
+- Provide a sidebar tab and matching heading named Pokemon for a Pokemon Unbound
+  playthrough. Keep themes and nickname records local and initially empty.
+- Let the user choose any of the 18 standard types: Normal, Fire, Water,
+  Electric, Grass, Ice, Fighting, Poison, Ground, Flying, Psychic, Bug, Rock,
+  Ghost, Dragon, Dark, Steel, and Fairy.
+- Maintain a separate overarching, multiline nickname theme for each type.
+  Edit with Save/Cancel; saving blank text clears only that type's theme.
+- Add, view, edit, and confirm deletion of used nickname records. Each record
+  contains a required Pokemon/species, required nickname, and one theme type.
+  Show Used nickname as the first table column, Pokemon / species as the second.
+  For dual-type Pokemon the user chooses the theme type; changing that type
+  moves only the record. Do not alter themes or other records.
+- Accept free-text species/names without requiring an online Pokedex. Allow
+  repeated names as distinct records. Sort by case-insensitive Pokemon/species,
+  then nickname and stable ID; show empty states per type.
+- Commit saves immediately; retain failed form input and reject stale
+  theme/nickname edits or deletions using revisions.
+- Own `pokemon.sqlite3`, schema 1. Include themes/records in full recovery;
+  older archives initialize an empty Pokemon owner in staging. Preserve other
+  tab data and append Pokemon to older saved sidebar orders without changing
+  their order, hidden tabs, or groups.
+
 ## Local storage and recovery
 
 ### Location and ownership
@@ -428,7 +475,7 @@ Use the stable per-user LifeDashboard directory outside the repository:
 | Linux | Absolute `$XDG_DATA_HOME/LifeDashboard`; otherwise `~/.local/share/LifeDashboard` |
 
 - Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker
-  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; Book Reviews owns `book_reviews.sqlite3`; Movie Reviews owns `movie_reviews.sqlite3`; global UI preferences own `settings.sqlite3`.
+  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; Book Reviews owns `book_reviews.sqlite3`; Movie Reviews owns `movie_reviews.sqlite3`; Pokemon owns `pokemon.sqlite3`; global UI preferences own `settings.sqlite3`.
   Dashboard reads these owners and has no separate database. Paths do not depend on branch, checkout, or virtual environment.
 - Each data tab's Database location button displays its file path only. No
   folder-opening action or global/sidebar location button is provided.
@@ -450,9 +497,10 @@ Each file has its own `PRAGMA user_version`.
 | Scripture Study 1 | `scripture_verses`: verified offline text and references. `scripture_progress`: next ordinal, reading cycle, revision. `scripture_entries`: session ID, verse/cycle, start/end timestamps, start-date habit credit, 600-second duration, notes, linked habit ID. |
 | Wishlists 2 | `wishlist_profiles`: stable ID, person name, retained legacy notes (no UI editor), revision, timestamps. `wishlist_state`: selected profile ID. `wishlist_categories`: person-owned categories with one default. `wishlist_items`: person/category, gift name, nullable integer price in cents, budget selection. `wishlist_budgets`: nullable integer budget in cents per person. Composite foreign keys prevent cross-person category links. |
 | To-Do 2 | `todos`: stable ID, title, priority, revision, timestamps, unique nullable Calendar event ID. Legacy completion column remains zero; completed tasks are deleted. Linked scheduling/completion and title edits use attached SQLite transactions. |
-| Grades 1 | `grade_semesters`: one active semester, retained older semesters. `grade_classes`: names, A/A− thresholds, revisions, semester links. `grade_weeks`: Sunday week key, nullable current/maximum grades in hundredths, revision. |
+| Grades 2 | `grade_semesters`: one active semester, retained older semesters. `grade_classes`: names, A/A− thresholds, revisions, semester links. `grade_weeks`: Sunday week key, nullable non-negative current/maximum grades in integer hundredths including values above 100%, revision. |
 | Quotes 1 | `quotes`: text, attribution, revision. `quote_day`: local selection date and quote ID with safe nulling on deletion. |
 | Book Reviews 1 / Movie Reviews 1 | Independent `reviews` tables: stable ID, title, author (books required; movies empty), integer half-point score, and revision. |
+| Pokemon 1 | `pokemon_themes`: 18 type keys, multiline theme text, revision. `pokemon_nicknames`: stable ID, type foreign key, Pokemon/species, used nickname, revision; indexed by type. |
 | Settings 1 | `preferences`: JSON tab order, hidden tabs, Dashboard widget layout, named tab groups/membership/expanded state, and per-review-tab sort. |
 
 Enforce foreign keys. Calendar children refer to stable event IDs; recurring
@@ -491,11 +539,11 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
 ### Full backup and restore
 
 - Keep Backup/restore accessible in the sidebar. Create one `.ldbackup` ZIP
-  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and settings/preferences.
+  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, Pokemon, and settings/preferences.
 - Pause writers for coherent SQLite snapshots. Include a manifest, SHA-256
   checksums, and record fingerprints; verify before replacing a selected backup.
-- Use full-backup archive format 8 for all twelve databases. Accept earlier
-  formats 1 (three files), 2 (four files), 3 (five files), 4 (six files), 5 (seven files), 6 (eight files), and 7 (ten files); initialize missing owners in
+- Use full-backup archive format 9 for all thirteen databases. Accept earlier
+  formats 1 (three files), 2 (four files), 3 (five files), 4 (six files), 5 (seven files), 6 (eight files), 7 (ten files), and 8 (twelve files); initialize missing owners in
   isolated staging, and rebuild derived Statistics after reopening. Preserve
   resumable restores started by older versions.
 - Validate complete archive contents, supported owner schemas, records,
