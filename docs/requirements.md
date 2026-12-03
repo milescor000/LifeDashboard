@@ -167,6 +167,11 @@ text on the dark menu.
 - Display a tab titled “Macro Tracker,” with the page heading identical to the sidebar text.
 - Search the saved food database, select a food, enter serving amount (1.00 is the listed serving), and scale its calories, protein, and added sugar.
 - Seed the initial saved-food database from the workbook’s Macro Database sheet. Allow adding, editing, and deleting reusable foods; existing logs preserve their food/nutrient snapshots.
+- Offer Add one-off to log a name, per-serving calories/protein/added sugar,
+  and serving multiplier to the selected editable day without inserting a
+  reusable food. Persist the entry with no food-library link; include it in
+  totals, linked habits, and backups, with normal amount editing/deletion.
+  Keep the form's original date across midnight and retain drafts on save errors.
 - Permit food logging, correction, and deletion for today and yesterday only. Older and future dates are locked. A dated food entry with zero nutrient values remains distinct from an empty food log.
 - Start with 1,900–2,100 calories, at least 152 g protein, and at most 20 g added sugar. Goals are adjustable in this tab. Goal changes take effect from the change date forward; earlier goal history and completion outcomes stay unchanged.
 - Link to the existing Calorie Goal, Protein Goal, and Sugar Goal Habits by stable IDs. Do not create duplicates when those definitions already exist. Update their numeric values and completion statuses when food entries or goals change.

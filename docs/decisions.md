@@ -87,6 +87,7 @@ contains launch and usage instructions.
 |---|---|
 | Initial database | Import the workbook's Macro Database rows into `macro_tracker.sqlite3`; each row is one serving with calories, protein, and added sugar |
 | Daily entries | Search saved foods and log a serving multiplier for today or yesterday only; older and future dates are locked |
+| One-off entries | Add a named nutrient snapshot and serving multiplier directly to the selected day, with `food_id` NULL; no saved-food/search entry; normal totals, habit updates, amount edits, deletion, and backup inclusion; schema stays at version 1 |
 | Food library | Foods can be added, edited, or deleted. Existing entries retain their nutrient snapshots when a food definition changes or is removed |
 | Starting goals | 1,900–2,100 calories, at least 152 g protein, and at most 20 g added sugar |
 | Habit connection | Update the existing Calorie Goal, Protein Goal, and Sugar Goal habits by stable IDs; never create duplicates when present |

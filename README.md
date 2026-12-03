@@ -132,6 +132,10 @@ The sidebar starts with navigation; the LIFE DASHBOARD logo has been removed.
 - Log food for today or yesterday. Search saved foods, choose a serving amount,
   and add it to the day. Amounts scale calories, protein, and added sugar from
   each food's saved serving.
+- **Add one-off…** logs a food for the selected day without adding it to saved
+  foods or search results. Enter its name, macros for one serving, and serving
+  amount. It stays in your saved daily log, counts toward totals and habits,
+  and supports the same amount editing/deletion as other entries.
 - Food names use the widest column; nutrient columns size to their contents.
 - At local midnight, the page automatically switches to the new day and its
   food list/totals. An unlogged new day is empty; previous logs remain saved and

@@ -92,10 +92,22 @@ class MacroService:
         current=self.macro_store.get_food(food.id)
         if current is None:raise ValueError('Choose a saved food.')
         entry=FoodEntry(uuid4().hex,day,current.id,current.name,current.calories,current.protein,current.added_sugar,servings)
+        return self._save_entry(entry)
+
+    def add_one_off_entry(self,day,name,calories,protein,added_sugar,servings=1):
+        self.macro_store.validate_editable_day(day)
+        name=name.strip()
+        if not name:raise ValueError('Enter a food name.')
+        values=tuple(self.macro_store._number(value,label) for value,label in (
+            (calories,'calories'),(protein,'protein'),(added_sugar,'added sugar')))
+        servings=self.macro_store._number(servings,'serving amount',positive=True)
+        return self._save_entry(FoodEntry(uuid4().hex,day,None,name,*values,servings))
+
+    def _save_entry(self,entry):
         with self._write():
             self.connection.execute('INSERT INTO macro_entries(id,log_date,food_id,food_name,calories,protein,added_sugar,servings) VALUES(?,?,?,?,?,?,?,?)',
-                (entry.id,day.isoformat(),entry.food_id,entry.food_name,entry.calories,entry.protein,entry.added_sugar,entry.servings))
-            self._sync(day)
+                (entry.id,entry.log_date.isoformat(),entry.food_id,entry.food_name,entry.calories,entry.protein,entry.added_sugar,entry.servings))
+            self._sync(entry.log_date)
         return entry
 
     def update_entry(self,entry_id,day,servings):

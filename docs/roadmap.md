@@ -54,6 +54,8 @@ review steps are in [README](../README.md).
 - [x] Searchable food database seeded from the workbook, with add/edit/delete.
 - [x] Today/yesterday food logging with serving amounts and nutrient totals;
   older and future dates are locked.
+- [x] One-off food logging without adding to the reusable food library; saved
+  day entries still update totals/habits and support amount edits and deletion.
 - [x] Starting goals of 1,900–2,100 calories, at least 152 g protein, and at
   most 20 g added sugar, adjustable from the tab.
 - [x] Existing Calorie Goal, Protein Goal, and Sugar Goal habit rows stay
