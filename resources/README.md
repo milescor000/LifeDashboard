@@ -1,4 +1,15 @@
-# Scripture source
+# Reference resources
+
+## PRP source code
+
+`prp source code/` contains the eight uploaded terminal-program modules used as
+the reference for Animals. They remain unchanged and are not imported/executed
+by LifeDashboard. The Animals tab implements their group/type/profile workflow,
+20 rating scales, 50/35/15 weighting, ranked views, moves, merges, and CSV
+compatibility using Qt Widgets and its own per-user `animals.sqlite3` file.
+Existing PRP CSV data can be selected through Animals → Import PRP folder.
+
+## Scripture source
 
 `Book of Mormon.pdf` is the user-provided source for the Scripture Study tab.
 The file is retained unchanged. The app runs offline using the compressed verse

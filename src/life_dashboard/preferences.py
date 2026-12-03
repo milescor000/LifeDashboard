@@ -3,7 +3,7 @@ import json
 from .calendar_store import StoreError, database_path
 from .sqlite_store import SQLiteStore
 
-TAB_IDS = ('Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews','Pokemon')
+TAB_IDS = ('Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews','Pokemon','Animals')
 
 
 class Preferences(SQLiteStore):

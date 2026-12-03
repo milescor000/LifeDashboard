@@ -72,7 +72,7 @@ class TodoStoreTests(unittest.TestCase):
             prefs.connection.execute("INSERT INTO preferences VALUES('tab_order',?)",('["Dashboard","Habits","Calendar","Macro Tracker","Statistics","Scripture Study","Wishlists"]',))
             prefs.connection.execute("INSERT INTO preferences VALUES('dashboard_layout',?)",('[{"id":"schedule","visible":false},{"id":"study","visible":true}]',))
             prefs.save_hidden_tabs(['Calendar'])
-            self.assertEqual(prefs.tab_order()[7:],["To-Do","Grades","Quotes","Book Reviews","Movie Reviews","Pokemon"])
+            self.assertEqual(prefs.tab_order()[7:],["To-Do","Grades","Quotes","Book Reviews","Movie Reviews","Pokemon","Animals"])
             self.assertEqual(prefs.tab_order()[1],'Habits');self.assertEqual(prefs.hidden_tabs(),['Calendar'])
             self.assertEqual(prefs.dashboard_layout(),[{'id':'schedule','visible':False},{'id':'study','visible':True},{'id':'todos','visible':True}])
 

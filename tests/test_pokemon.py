@@ -79,11 +79,11 @@ class PokemonStoreTests(unittest.TestCase):
 
     def test_twelve_tab_settings_upgrade_preserves_order_groups_and_visibility(self):
         with closing(Preferences(self.path.with_name('settings.sqlite3'))) as prefs:
-            order = list(TAB_IDS[:-1]); order[1:3] = reversed(order[1:3])
+            order = list(TAB_IDS[:12]); order[1:3] = reversed(order[1:3])
             prefs.connection.execute("INSERT INTO preferences VALUES('tab_order',?)", (json.dumps(order),))
             groups = [{'id': 'library', 'name': 'Library', 'tabs': ['Book Reviews'], 'expanded': False}]
             prefs.save_navigation_groups(groups); prefs.save_hidden_tabs(['Movie Reviews'])
-            self.assertEqual(prefs.tab_order(), order + ['Pokemon'])
+            self.assertEqual(prefs.tab_order(), order + ['Pokemon','Animals'])
             self.assertEqual(prefs.navigation_groups(), groups)
             self.assertEqual(prefs.hidden_tabs(), ['Movie Reviews'])
 
@@ -109,7 +109,7 @@ class PokemonUITests(unittest.TestCase):
 
     def test_type_themes_add_edit_delete_and_restart_using_real_controls(self):
         w = self.window; panel = w.pokemon
-        self.assertEqual(w.pages.count(), 13); self.assertEqual(panel.type.count(), 18)
+        self.assertEqual(w.pages.count(), 14); self.assertEqual(panel.type.count(), 18)
         self.assertIn('No nicknames', panel.empty.text()); self.assertFalse(panel.edit_button.isEnabled())
         before = {s.path: fingerprint(s.path) for s in (w.store, w.calendar_store, w.book_reviews_store)}
         panel.type.setCurrentText('Fire')

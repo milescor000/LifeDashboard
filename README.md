@@ -1,9 +1,9 @@
 # LifeDashboard
 
 LifeDashboard is a local desktop app built with Python, PySide6, and Qt Widgets.
-The `feature/pokemon` prototype has thirteen tabs: **Dashboard**, **Calendar**,
-**Habits**, **Macro Tracker**, **Statistics**, **Scripture Study**, **Wishlists**, **To-Do**, **Grades**, **Quotes**, **Book Reviews**, **Movie Reviews**, and **Pokemon**. It saves calendar entries, habit history, food
-logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, wishlists, to-dos, weekly grades, quotes, book/movie reviews, Pokemon nickname themes/records, and interface preferences locally.
+The `feature/animals` prototype has fourteen tabs: **Dashboard**, **Calendar**,
+**Habits**, **Macro Tracker**, **Statistics**, **Scripture Study**, **Wishlists**, **To-Do**, **Grades**, **Quotes**, **Book Reviews**, **Movie Reviews**, **Pokemon**, and **Animals**. It saves calendar entries, habit history, food
+logs, saved foods, goals, derived Statistics summaries, Scripture reflections/progress, wishlists, to-dos, weekly grades, quotes, book/movie reviews, Pokemon nickname themes/records, animal rankings/profiles, and interface preferences locally.
 The interface uses a black background, white text, green accents, and monospaced
 text.
 
@@ -27,7 +27,7 @@ If the environment already exists, reuse it and run the last two commands.
 After replacing or moving the source folder, repeat the install command from
 that folder. Keep the application-data directory described below.
 
-For this prototype, download the ZIP from `feature/pokemon`, extract it
+For this prototype, download the ZIP from `feature/animals`, extract it
 to a new folder, and run the install command from the folder containing
 `pyproject.toml`. An editable installation points to that specific folder;
 downloading a different ZIP alone does not change which copy Python runs.
@@ -377,6 +377,45 @@ Use this tab as a nickname notebook for your **Pokemon Unbound** playthrough.
   and are included in full backup/restore. Failed saves keep the form input;
   conflicting edits never overwrite newer saved records.
 
+### Animals
+
+Animals recreates the uploaded **P.R.P. pet-ranking program** as a Qt Widgets
+tab. The eight files in `resources/prp source code/` remain unchanged reference
+source. The new tab runs without pandas or any other new dependency.
+
+- Start empty. Open **Manage categories…**, add a group (for example Reptiles),
+  then add a type inside it (for example Geckos).
+- **Add animal** opens Identity, Care & costs, and three rating pages. Keep the
+  common/scientific names, origin, lifespan, size, diet, active period, habitat,
+  social requirements, purchase/setup/monthly costs, daily time, pros, and cons.
+  Description fields are free text so ranges and units remain intact.
+- Rate all 20 original traits from 1.00 through 5.00, including Corey and
+  Kathryn. Hover labels for the original five-point scales or open **Scoring
+  guide**. The original weighting is preserved: priority 50%, secondary 35%,
+  other traits 15%, equally divided within each section.
+- Switch between **Top 64 overall**, **Group rankings**, and **Type rankings**.
+  Scores rank highest first. Display values use two decimals; rankings retain
+  the original four-decimal overall precision. Score tooltips show that value.
+  Ties use animal name, group, type, and stable ID for consistent ordering.
+- Select an animal for **Profile**, **Edit**, **Move…**, or confirmed deletion.
+  Double-click opens its full profile. Edits recalculate the ranking. Common
+  names are unique within a type, ignoring case; different types may reuse names.
+- Manage categories can rename groups/types, move a whole type to another
+  group, or merge all its animals into another type and remove the source type.
+  Duplicate names block moves/merges without changing either side. Deleting a
+  group/type confirms that its contents will be deleted; unrelated data stays.
+- **Import PRP folder…** reads the old `animals` folder containing group folders
+  and type CSVs. It preserves empty categories, skips generated summaries,
+  validates all profiles/ratings, and recalculates scores. The import is one
+  transaction; invalid records or duplicate animal names cancel it completely.
+  Original CSVs are never modified. No personal PRP CSVs were included in the
+  uploaded reference files, so no animal data is seeded automatically.
+- **Export CSV…** saves the displayed ranking, including complete profiles,
+  original rating precision, four-decimal overall scores, and source group/type.
+  Viewing rankings does not write report files automatically.
+- Successful changes save immediately to `animals.sqlite3`, schema 1, in the
+  existing application-data directory. Full backups now include Animals.
+
 ### Sidebar and saved preferences
 
 Dashboard stays visible and first. Drag visible tabs below it to reorder.
@@ -426,9 +465,10 @@ window height; Manage tabs and Backup/restore stay accessible.
 | `book_reviews.sqlite3` | Book titles, authors, half-point scores, and revisions | 1 |
 | `movie_reviews.sqlite3` | Movie titles, half-point scores, and revisions | 1 |
 | `pokemon.sqlite3` | Per-type nickname themes, Pokemon/species, used nicknames, and revisions | 1 |
+| `animals.sqlite3` | Animal groups/types, complete profiles, 20 ratings, weighted ranking scores, and revisions | 1 |
 | `settings.sqlite3` | Tab visibility/order/groups, review sorts, and Dashboard layout | 1 |
 
-Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and Pokemon each have a **Database path** button that
+Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, Pokemon, and Animals each have a **Database path** button that
 displays only its file path. Dashboard reads the databases and has no separate database.
 Print all locations without opening or creating files:
 
@@ -446,7 +486,7 @@ for schemas and compatibility details.
 
 Use **Backup/restore** in the sidebar:
 
-1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, Pokemon, and settings/preferences. The completed archive is verified before it replaces
+1. **Create full backup…** saves one `.ldbackup` file covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, Pokemon, Animals, and settings/preferences. The completed archive is verified before it replaces
    an existing selected backup file.
 2. **Restore full backup…** validates the selected archive and asks for
    confirmation. Close other LifeDashboard instances first. The app creates a
@@ -481,10 +521,10 @@ and switch all three periods; select an earlier week/month this year. Confirm th
 food-name column is widest in Macro Tracker, then restart to check saved data.
 The automated checks simulate the annual reset using disposable databases.
 
-Full backups include thirteen databases (archive format 9). Older three-, four-,
-five-, six-, seven-, eight-, ten-, and twelve-database backups remain supported; missing owners are initialized in staging.
+Full backups include fourteen databases (archive format 10). Older three-, four-,
+five-, six-, seven-, eight-, ten-, twelve-, and thirteen-database backups remain supported; missing owners are initialized in staging.
 Restoring an older backup replaces all current tab data, including Scripture
-notes, wishlists, grades, quotes, reviews, or Pokemon records absent from that backup, after making a full
+notes, wishlists, grades, quotes, reviews, Pokemon records, or Animals profiles absent from that backup, after making a full
 safety backup of current data.
 
 For Scripture Study testing, start a verse and close early after typing; reopen
@@ -532,8 +572,8 @@ first five. Schedule a task for tomorrow; confirm it remains in To-Do and appear
 once in brown on Calendar. Schedule it again and verify the event moves rather
 than duplicates. Complete one linked task in Calendar and another in To-Do; both
 records should disappear in either case. Restart to check saved priorities/links.
-There is no completed-task history. Full backup/restore includes thirteen databases
-(format 9) and supports both To-Do schema versions. Schema-1 archives upgrade in
+There is no completed-task history. Full backup/restore includes fourteen databases
+(format 10) and supports both To-Do schema versions. Schema-1 archives upgrade in
 staging and retain their source archive; restoring removes old completed history
 under the current rules and retains a full safety backup of current data first.
 
@@ -555,7 +595,7 @@ remain. Sunday opens a blank week; comparison appears once both this week and
 last week have values. Cancel New Semester first, then confirm only when ready.
 For Quotes, add two quotes, edit one, and restart to confirm today's Dashboard
 selection remains stable. Delete the selected daily quote to check replacement.
-Full backups now use format 9 with thirteen databases; previous formats 1–8 are accepted
+Full backups now use format 10 with fourteen databases; previous formats 1–9 are accepted
 through isolated staging and retain a full safety backup before restoration.
 
 To review the review tabs, add books and movies with scores 0.00, 3.50, and 5.00;
@@ -573,8 +613,8 @@ outside that group. Reorder standalone tabs and restart to confirm their order
 and group membership. Open each review sort dropdown and check the complete
 border, visible arrow, all three choices, and saved selection after restarting.
 In Wishlists, drag or arrow-move categories for two different people and restart.
-Full backup/restore now uses format 9 with thirteen files and accepts older formats
-1–8; Pokemon/review data and all grouping/category/sort preferences are included.
+Full backup/restore now uses format 10 with fourteen files and accepts older formats
+1–9; Pokemon/review data and all grouping/category/sort preferences are included.
 
 To review Pokemon, choose Fire and save a theme, add a Pokemon/species and used
 nickname, and confirm nickname is the first column and species the second.
@@ -584,3 +624,11 @@ deletion. Restart to verify themes and records remain. Create a full backup,
 make a change, and restore it to verify Pokemon data and other tabs together.
 Restoring an older backup starts Pokemon empty; the pre-restore safety archive
 retains the Pokemon data that was present before restoration.
+
+To review Animals, add two groups and types, enter animals with different
+ratings, and compare Type, Group, and Top 64 rankings. Open a profile, change a
+score, move an animal/type, and merge types. Try a duplicate name to confirm the
+move/merge is refused without losing records. Cancel a deletion before testing
+confirmed deletion on disposable data. Restart and check saved rankings, then
+try full backup/restore. If you have old PRP CSVs, select their parent `animals`
+folder using Import PRP folder and verify the originals remain unchanged.

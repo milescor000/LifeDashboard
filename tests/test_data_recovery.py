@@ -20,6 +20,8 @@ from life_dashboard.grades_store import GradesStore
 from life_dashboard.quotes_store import QuotesStore
 from life_dashboard.review_store import ReviewStore
 from life_dashboard.pokemon_store import PokemonStore
+from life_dashboard.animals_store import AnimalsStore
+from life_dashboard.animals_policy import DETAIL_FIELDS,METRICS
 from life_dashboard.scripture_store import ScriptureStore
 from life_dashboard.scripture_service import ScriptureService
 from life_dashboard.statistics_store import StatisticsStore
@@ -27,7 +29,7 @@ from life_dashboard.statistics_service import StatisticsService
 from life_dashboard.state import OccurrenceOverride
 from life_dashboard.storage_migration import fingerprint
 from life_dashboard.data_recovery import create_backup,restore_backup,validate_archive,file_hash,DATABASES
-from life_dashboard.data_recovery import LEGACY_DATABASES,PRE_STATISTICS_DATABASES,PRE_SCRIPTURE_DATABASES,PRE_WISHLISTS_DATABASES,PRE_TODO_DATABASES,PRE_GRADES_QUOTES_DATABASES,PRE_REVIEW_DATABASES,PRE_POKEMON_DATABASES
+from life_dashboard.data_recovery import LEGACY_DATABASES,PRE_STATISTICS_DATABASES,PRE_SCRIPTURE_DATABASES,PRE_WISHLISTS_DATABASES,PRE_TODO_DATABASES,PRE_GRADES_QUOTES_DATABASES,PRE_REVIEW_DATABASES,PRE_POKEMON_DATABASES,PRE_ANIMALS_DATABASES
 
 
 class RecoveryTests(unittest.TestCase):
@@ -62,6 +64,8 @@ class RecoveryTests(unittest.TestCase):
         self.books.save('Saved book',4.5,'Book author');self.movies.save('Saved movie',0)
         self.pokemon.save_theme(self.pokemon.theme('Fire'),'Mythical birds')
         self.pokemon.save_nickname('Fire','Moltres','Fawkes')
+        group=self.animals.save_group('Reptiles');kind=self.animals.save_type(group.id,'Geckos')
+        self.animals.save_animal(kind.id,'Crested gecko',{key:'Saved profile' for key in DETAIL_FIELDS},{key:3 for key in METRICS})
         self.prefs.save_review_sort('book','score_desc')
         self.archive=self.root/'saved.ldbackup'
         ticks=[0.0];started=datetime.now().astimezone()
@@ -84,7 +88,8 @@ class RecoveryTests(unittest.TestCase):
         self.grades=GradesStore(self.root/'grades.sqlite3');self.quotes=QuotesStore(self.root/'quotes.sqlite3')
         self.books=ReviewStore('book',self.root/'book_reviews.sqlite3');self.movies=ReviewStore('movie',self.root/'movie_reviews.sqlite3')
         self.pokemon=PokemonStore(self.root/'pokemon.sqlite3')
-        self.opened.extend((self.cal,self.hab,self.prefs,self.macro,self.statistics,self.scripture,self.wishlists,self.todos,self.grades,self.quotes,self.books,self.movies,self.pokemon))
+        self.animals=AnimalsStore(self.root/'animals.sqlite3')
+        self.opened.extend((self.cal,self.hab,self.prefs,self.macro,self.statistics,self.scripture,self.wishlists,self.todos,self.grades,self.quotes,self.books,self.movies,self.pokemon,self.animals))
 
     def close_stores(self):
         for s in self.opened:s.close()
@@ -94,6 +99,8 @@ class RecoveryTests(unittest.TestCase):
     def snapshot(self):return {name:fingerprint(self.root/name) for name in DATABASES}
 
     def mutate(self):
+        animal=self.animals.ranked()[0]
+        self.animals.save_animal(animal.type_id,'Changed animal',animal.details,{key:5 for key in METRICS},animal)
         self.pokemon.save_theme(self.pokemon.theme('Fire'),'Changed theme')
         self.pokemon.save_nickname('Water','Squirtle','Neptune')
         self.books.save('Updated book',5,'Book author',self.books.list_reviews()[0])
@@ -139,6 +146,42 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.pokemon.theme('Fire').text,'Mythical birds')
         self.assertEqual(self.pokemon.list_nicknames('Fire')[0].nickname,'Fawkes')
         self.assertEqual(self.pokemon.list_nicknames('Water'),[])
+        self.assertEqual(self.animals.ranked()[0].name,'Crested gecko');self.assertEqual(self.animals.ranked()[0].overall,30000)
+
+    def test_thirteen_file_backup_initializes_animals_and_retains_current_profiles_in_safety_copy(self):
+        with TemporaryDirectory() as folder:
+            work=Path(folder);files={}
+            for name in PRE_ANIMALS_DATABASES:
+                files[name]=work/name
+                with closing(sqlite3.connect(self.root/name)) as source,closing(sqlite3.connect(files[name])) as target:source.backup(target)
+            old_order=['Dashboard','Pokemon','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews']
+            with closing(sqlite3.connect(files['settings.sqlite3'],isolation_level=None)) as connection:
+                connection.execute("INSERT INTO preferences VALUES('tab_order',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(json.dumps(old_order),))
+            info={name:{'sha256':file_hash(path),'records':fingerprint(path)} for name,path in files.items()}
+            archive=work/'thirteen-files.ldbackup'
+            with ZipFile(archive,'w',ZIP_DEFLATED) as bundle:
+                bundle.writestr('manifest.json',json.dumps({'application':'LifeDashboard','format':9,'files':info}))
+                for name,path in files.items():bundle.write(path,name)
+            before=file_hash(archive);safety=restore_backup(archive,self.root,self.close_stores);self.open_stores()
+            self.assertEqual(file_hash(archive),before);self.assertEqual(self.animals.groups(),[])
+            self.assertEqual(self.animals.ranked(),[]);self.assertEqual(self.prefs.tab_order(),old_order+['Animals'])
+            self.assertEqual(self.prefs.hidden_tabs(),['Calendar']);self.assertEqual(self.hab.get_day(self.day).credited,60)
+            with TemporaryDirectory() as verify:
+                manifest=validate_archive(safety,verify)
+                self.assertEqual(manifest['format'],10);self.assertEqual(len(manifest['files']),14)
+                with closing(AnimalsStore(Path(verify)/'animals.sqlite3')) as store:
+                    self.assertEqual(store.ranked()[0].name,'Crested gecko')
+
+    def test_checksummed_invalid_animal_score_is_rejected_before_restore(self):
+        with TemporaryDirectory() as folder:
+            work=Path(folder);manifest=validate_archive(self.archive,work);path=work/'animals.sqlite3'
+            with closing(sqlite3.connect(path,isolation_level=None)) as connection:
+                connection.execute('UPDATE animals SET overall=50000')
+            manifest['files']['animals.sqlite3']={'sha256':file_hash(path),'records':fingerprint(path)}
+            archive=self.root/'invalid-animal.ldbackup';self.rebuild_archive(archive,work,manifest)
+            before=self.snapshot();close=unittest.mock.Mock()
+            with self.assertRaisesRegex(StoreError,'animal profile or weighted score'):restore_backup(archive,self.root,close)
+            close.assert_not_called();self.assertEqual(self.snapshot(),before)
 
     def test_previous_twelve_file_archive_initializes_pokemon_and_protects_current_nicknames(self):
         with TemporaryDirectory() as folder:
@@ -157,13 +200,13 @@ class RecoveryTests(unittest.TestCase):
             before=file_hash(archive)
             safety=restore_backup(archive,self.root,self.close_stores);self.open_stores()
             self.assertEqual(file_hash(archive),before)
-            self.assertEqual(self.prefs.tab_order(),old_order+['Pokemon'])
+            self.assertEqual(self.prefs.tab_order(),old_order+['Pokemon','Animals'])
             self.assertEqual(self.prefs.hidden_tabs(),['Calendar'])
             self.assertEqual(self.books.list_reviews()[0].title,'Saved book')
             self.assertEqual(self.pokemon.theme('Fire').text,'');self.assertEqual(self.pokemon.list_nicknames('Fire'),[])
             with TemporaryDirectory() as verify:
                 manifest=validate_archive(safety,verify)
-                self.assertEqual(manifest['format'],9);self.assertEqual(len(manifest['files']),13)
+                self.assertEqual(manifest['format'],10);self.assertEqual(len(manifest['files']),14)
                 with closing(PokemonStore(Path(verify)/'pokemon.sqlite3')) as store:
                     self.assertEqual(store.theme('Fire').text,'Mythical birds')
                     self.assertEqual(store.list_nicknames('Fire')[0].nickname,'Fawkes')
@@ -301,7 +344,7 @@ class RecoveryTests(unittest.TestCase):
                 self.assertTrue((Path(verify)/'macro_tracker.sqlite3').is_file())
             restore_backup(legacy,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews','Pokemon'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Calendar','Habits','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews','Pokemon','Animals'])
             self.assertEqual(len(self.macro.list_foods()),35)
 
     def test_previous_four_database_backup_restores_with_statistics_initialized(self):
@@ -324,7 +367,7 @@ class RecoveryTests(unittest.TestCase):
                     store.validate()
             restore_backup(archive,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews','Pokemon'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Habits','Calendar','Macro Tracker','Statistics','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews','Pokemon','Animals'])
             StatisticsService(self.statistics,self.hab).refresh()
             self.assertTrue(self.statistics.summaries('year',self.day.replace(month=1,day=1)))
             self.assertEqual(self.hab.get_day(self.day).credited,60)
@@ -358,7 +401,7 @@ class RecoveryTests(unittest.TestCase):
                 for name,path in files.items():bundle.write(path,name)
             safety=restore_backup(old,self.root,self.close_stores)
             self.open_stores()
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews','Pokemon'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews','Pokemon','Animals'])
             self.assertEqual(self.scripture.history(1),[])
             self.assertEqual(self.scripture.progress()['next_ordinal'],1)
             self.assertEqual(self.hab.get_day(self.day).credited,60)
@@ -396,7 +439,7 @@ class RecoveryTests(unittest.TestCase):
             safety=restore_backup(archive,self.root,self.close_stores)
             self.open_stores()
             self.assertEqual(self.wishlists.list_profiles(),[])
-            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews','Pokemon'])
+            self.assertEqual(self.prefs.tab_order(),['Dashboard','Statistics','Habits','Calendar','Macro Tracker','Scripture Study','Wishlists','To-Do','Grades','Quotes','Book Reviews','Movie Reviews','Pokemon','Animals'])
             self.assertEqual(self.scripture.history(1)[0]['notes'],'A reflection retained by full backup.')
             with TemporaryDirectory() as verify:
                 validate_archive(safety,verify)

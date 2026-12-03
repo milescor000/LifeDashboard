@@ -1,7 +1,7 @@
 # LifeDashboard Requirements
 
 Current behavior of the Python/PySide6 Qt Widgets application on
-`feature/pokemon`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, and Pokemon. Launch instructions are
+`feature/animals`. Its tabs are Dashboard, Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, Pokemon, and Animals. Launch instructions are
 in [README](../README.md); implementation choices are in [decisions](decisions.md).
 
 ## Interface and navigation
@@ -9,7 +9,7 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
 - Use a black background, white text, green accents, and readable monospaced
   styling. Keep headings identical to sidebar labels and instructions concise.
 - Remove the LIFE DASHBOARD sidebar logo; keep navigation accessible.
-- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do/Grades/Quotes/Book Reviews/Movie Reviews/Pokemon to be hidden
+- Keep Dashboard visible and pinned first. Allow Calendar/Habits/Macro Tracker/Statistics/Scripture Study/Wishlists/To-Do/Grades/Quotes/Book Reviews/Movie Reviews/Pokemon/Animals to be hidden
   and visible tabs to be drag-reordered below Dashboard.
 - Support one level of named, expandable sidebar groups. Manage tabs → Manage
   groups adds/renames/deletes groups, assigns tabs, and changes group order.
@@ -462,6 +462,49 @@ text on the dark menu.
   tab data and append Pokemon to older saved sidebar orders without changing
   their order, hidden tabs, or groups.
 
+## Animals
+
+- Provide an Animals sidebar tab and matching heading, based on the unchanged
+  eight reference modules in `resources/prp source code/`. Run on the existing
+  Qt Widgets/Python stack without importing the terminal app or adding pandas.
+- Begin with no groups, types, or personal animal records. Groups contain types;
+  types contain animal profiles. Add/rename/delete groups and types. Confirm
+  cascading deletions and preserve unrelated categories/data.
+- Retain all 15 identity/profile columns and 20 scored traits from PRP. Require
+  a common name and all ratings (finite 1–5); other profile fields may be blank
+  free text. Preserve user-entered case, ranges, units, and multiline pros/cons.
+  Compare names by Unicode casefold: group names unique globally, type names
+  unique per group, animal common names unique per type.
+- Preserve the original scales and weights, equal within each tier:
+  priority 50% (Availability, Expense, Activity, Coolness, Corey, Kathryn),
+  secondary 35% (Environmental Control, Time Commitment, Hardiness, Handling,
+  Bonding, Danger, Destructiveness, Odor), other 15% (Required Space, Dietary
+  Complexity, Vet Availability, Intelligence, Noise, Cleanliness).
+- Calculate scores using exact weights and half-even rounding to four decimal
+  places for ranking. Retain imported rating precision. Display numeric values
+  with two decimals and expose the four-decimal ranking value in tooltips.
+- Offer descending Top 64 global, combined group, and individual type rankings,
+  breaking ties by casefolded common name/group/type and stable ID. Show each
+  animal's source group/type. Provide full profile viewing and editing with
+  recalculated rankings, inline errors, and retained failed-save drafts.
+- Move a type with its complete contents to another group, move one animal to
+  another type, or merge all source animals into a destination and delete the
+  source type after confirmation. Use atomic transactions and stable IDs;
+  duplicate destination names abort the entire move/merge. Revisions reject
+  stale changes, including category deletions after contents have changed.
+- Import old PRP group-folder/type-CSV data explicitly. Read UTF-8/BOM files;
+  validate all rows and expected columns, preserve empty categories, and skip
+  generated combined_summary.csv/top_64_global.csv reports. Recompute scores
+  instead of trusting cached totals. Import all or nothing, without editing
+  source files or overwriting existing animals. No automatic source scanning.
+- Export the displayed view to a user-selected CSV with all profile/rating
+  columns, four-decimal totals, and source group/type. Replace output atomically;
+  do not automatically generate reports merely when viewing data.
+- Own `animals.sqlite3`, schema 1, outside the repository. Add Animals to older
+  sidebar orders while preserving order, hidden tabs, and groups. Backup format
+  10 includes all fourteen owners; older formats initialize Animals empty in
+  staging and preserve their source archives plus current-data safety copies.
+
 ## Local storage and recovery
 
 ### Location and ownership
@@ -475,7 +518,7 @@ Use the stable per-user LifeDashboard directory outside the repository:
 | Linux | Absolute `$XDG_DATA_HOME/LifeDashboard`; otherwise `~/.local/share/LifeDashboard` |
 
 - Calendar owns `calendar.sqlite3`; Habits owns `habits.sqlite3`; Macro Tracker
-  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; Book Reviews owns `book_reviews.sqlite3`; Movie Reviews owns `movie_reviews.sqlite3`; Pokemon owns `pokemon.sqlite3`; global UI preferences own `settings.sqlite3`.
+  owns `macro_tracker.sqlite3`; Statistics owns `statistics.sqlite3`; Scripture Study owns `scripture_study.sqlite3`; Wishlists owns `wishlists.sqlite3`; To-Do owns `todos.sqlite3`; Grades owns `grades.sqlite3`; Quotes owns `quotes.sqlite3`; Book Reviews owns `book_reviews.sqlite3`; Movie Reviews owns `movie_reviews.sqlite3`; Pokemon owns `pokemon.sqlite3`; Animals owns `animals.sqlite3`; global UI preferences own `settings.sqlite3`.
   Dashboard reads these owners and has no separate database. Paths do not depend on branch, checkout, or virtual environment.
 - Each data tab's Database location button displays its file path only. No
   folder-opening action or global/sidebar location button is provided.
@@ -501,6 +544,7 @@ Each file has its own `PRAGMA user_version`.
 | Quotes 1 | `quotes`: text, attribution, revision. `quote_day`: local selection date and quote ID with safe nulling on deletion. |
 | Book Reviews 1 / Movie Reviews 1 | Independent `reviews` tables: stable ID, title, author (books required; movies empty), integer half-point score, and revision. |
 | Pokemon 1 | `pokemon_themes`: 18 type keys, multiline theme text, revision. `pokemon_nicknames`: stable ID, type foreign key, Pokemon/species, used nickname, revision; indexed by type. |
+| Animals 1 | `animal_groups`: stable IDs, names/casefold keys, revisions. `animal_types`: group foreign key, scoped names/keys, revisions. `animals`: type foreign key, name/key, profile and rating JSON, overall score as integer ten-thousandths, revision. Cascading foreign keys; unique names within scope; ranking index. |
 | Settings 1 | `preferences`: JSON tab order, hidden tabs, Dashboard widget layout, named tab groups/membership/expanded state, and per-review-tab sort. |
 
 Enforce foreign keys. Calendar children refer to stable event IDs; recurring
@@ -539,11 +583,11 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
 ### Full backup and restore
 
 - Keep Backup/restore accessible in the sidebar. Create one `.ldbackup` ZIP
-  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, Pokemon, and settings/preferences.
+  archive covering Calendar, Habits, Macro Tracker, Statistics, Scripture Study, Wishlists, To-Do, Grades, Quotes, Book Reviews, Movie Reviews, Pokemon, Animals, and settings/preferences.
 - Pause writers for coherent SQLite snapshots. Include a manifest, SHA-256
   checksums, and record fingerprints; verify before replacing a selected backup.
-- Use full-backup archive format 9 for all thirteen databases. Accept earlier
-  formats 1 (three files), 2 (four files), 3 (five files), 4 (six files), 5 (seven files), 6 (eight files), 7 (ten files), and 8 (twelve files); initialize missing owners in
+- Use full-backup archive format 10 for all fourteen databases. Accept earlier
+  formats 1 (three files), 2 (four files), 3 (five files), 4 (six files), 5 (seven files), 6 (eight files), 7 (ten files), 8 (twelve files), and 9 (thirteen files); initialize missing owners in
   isolated staging, and rebuild derived Statistics after reopening. Preserve
   resumable restores started by older versions.
 - Validate complete archive contents, supported owner schemas, records,

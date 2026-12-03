@@ -36,6 +36,8 @@ from .review_store import ReviewStore
 from .reviews import ReviewsPanel
 from .pokemon_store import PokemonStore
 from .pokemon import PokemonPanel
+from .animals_store import AnimalsStore
+from .animals import AnimalsPanel
 from .preferences import Preferences, TAB_IDS, WIDGET_NAMES
 from .layout_controls import ArrangeWidgets, ManageTabs
 from .navigation import TabList
@@ -98,7 +100,7 @@ class DashboardScheduleHost:
 class HabitWindow(QMainWindow):
     errors = ERRORS
 
-    def __init__(self, store, calendar_store=None, preferences=None, macro_store=None, macro_service=None, statistics_store=None, scripture_store=None, wishlists_store=None, todo_store=None, grades_store=None, quotes_store=None, book_reviews_store=None, movie_reviews_store=None, pokemon_store=None):
+    def __init__(self, store, calendar_store=None, preferences=None, macro_store=None, macro_service=None, statistics_store=None, scripture_store=None, wishlists_store=None, todo_store=None, grades_store=None, quotes_store=None, book_reviews_store=None, movie_reviews_store=None, pokemon_store=None, animals_store=None):
         super().__init__()
         self.store = store
         self.closing = False
@@ -125,6 +127,8 @@ class HabitWindow(QMainWindow):
         self.owns_movie_reviews=movie_reviews_store is None;self.movie_reviews_store=movie_reviews_store or ReviewStore('movie',store.path.with_name('movie_reviews.sqlite3'))
         self.owns_pokemon=pokemon_store is None
         self.pokemon_store=pokemon_store or PokemonStore(store.path.with_name('pokemon.sqlite3'))
+        self.owns_animals=animals_store is None
+        self.animals_store=animals_store or AnimalsStore(store.path.with_name('animals.sqlite3'))
         self.today = date.today()
         self.today_log = store.get_day(self.today)
         self.week_index = 0
@@ -174,6 +178,7 @@ class HabitWindow(QMainWindow):
         self.book_reviews=ReviewsPanel(self,'book');self.pages.addWidget(self.book_reviews)
         self.movie_reviews=ReviewsPanel(self,'movie');self.pages.addWidget(self.movie_reviews)
         self.pokemon=PokemonPanel(self);self.pages.addWidget(self.pokemon)
+        self.animals=AnimalsPanel(self);self.pages.addWidget(self.animals)
         self.calendar.data_changed.connect(self.calendar_updated)
         self.calendar.timer.timeout.connect(self.check_day)
         self.clock_timer=QTimer(self)
@@ -315,6 +320,8 @@ class HabitWindow(QMainWindow):
                 self.movie_reviews.refresh()
             elif index == 12:
                 self.pokemon.refresh()
+            elif index == 13:
+                self.animals.refresh()
         except ERRORS as exc:
             self.show_error(exc)
 
@@ -402,6 +409,7 @@ class HabitWindow(QMainWindow):
         self.grades.refresh();self.quotes.refresh()
         self.book_reviews.refresh();self.movie_reviews.refresh()
         self.pokemon.refresh()
+        self.animals.refresh()
         self.refresh_dashboard()
 
     def check_day(self):
@@ -450,6 +458,7 @@ class HabitWindow(QMainWindow):
         if self.owns_book_reviews:self.book_reviews_store.close()
         if self.owns_movie_reviews:self.movie_reviews_store.close()
         if self.owns_pokemon:self.pokemon_store.close()
+        if self.owns_animals:self.animals_store.close()
         super().closeEvent(event)
 
 
@@ -471,6 +480,7 @@ def main():
         print(f"Book Reviews: {database_path().with_name('book_reviews.sqlite3')}")
         print(f"Movie Reviews: {database_path().with_name('movie_reviews.sqlite3')}")
         print(f"Pokemon: {database_path().with_name('pokemon.sqlite3')}")
+        print(f"Animals: {database_path().with_name('animals.sqlite3')}")
         return 0
     app = QApplication(sys.argv)
     app.setApplicationName('LifeDashboard')
@@ -479,7 +489,7 @@ def main():
     font = QFont('monospace', 11)
     font.setStyleHint(QFont.StyleHint.Monospace)
     app.setFont(font)
-    store = calendar_store = preferences = macro_store = statistics_store = scripture_store = wishlists_store = todo_store = grades_store = quotes_store = book_reviews_store = movie_reviews_store = pokemon_store = None
+    store = calendar_store = preferences = macro_store = statistics_store = scripture_store = wishlists_store = todo_store = grades_store = quotes_store = book_reviews_store = movie_reviews_store = pokemon_store = animals_store = None
     opening = f'Calendar: {database_path()}'
     try:
         calendar_store = CalendarStore()
@@ -504,10 +514,11 @@ def main():
         opening = f"Book Reviews: {database_path().with_name('book_reviews.sqlite3')}";book_reviews_store=ReviewStore('book')
         opening = f"Movie Reviews: {database_path().with_name('movie_reviews.sqlite3')}";movie_reviews_store=ReviewStore('movie')
         opening = f"Pokemon: {database_path().with_name('pokemon.sqlite3')}";pokemon_store=PokemonStore()
+        opening = f"Animals: {database_path().with_name('animals.sqlite3')}";animals_store=AnimalsStore()
         opening = f'Data directory: {database_path().parent}'
-        window = HabitWindow(store,calendar_store,preferences,macro_store,macro_service,statistics_store,scripture_store,wishlists_store,todo_store,grades_store,quotes_store,book_reviews_store,movie_reviews_store,pokemon_store)
+        window = HabitWindow(store,calendar_store,preferences,macro_store,macro_service,statistics_store,scripture_store,wishlists_store,todo_store,grades_store,quotes_store,book_reviews_store,movie_reviews_store,pokemon_store,animals_store)
     except ERRORS as exc:
-        for opened in (store,calendar_store,preferences,macro_store,statistics_store,scripture_store,wishlists_store,todo_store,grades_store,quotes_store,book_reviews_store,movie_reviews_store,pokemon_store):
+        for opened in (store,calendar_store,preferences,macro_store,statistics_store,scripture_store,wishlists_store,todo_store,grades_store,quotes_store,book_reviews_store,movie_reviews_store,pokemon_store,animals_store):
             if opened is not None:
                 opened.close()
         QMessageBox.critical(None, 'Could not open LifeDashboard', f'{exc}\n\n{opening}\nThe existing databases have not been reset.')
@@ -516,7 +527,7 @@ def main():
         window.show()
         return app.exec()
     finally:
-        for opened in (window.store,window.calendar_store,window.preferences,window.macro_store,window.statistics_store,window.scripture_store,window.wishlists_store,window.todo_store,window.grades_store,window.quotes_store,window.book_reviews_store,window.movie_reviews_store,window.pokemon_store):
+        for opened in (window.store,window.calendar_store,window.preferences,window.macro_store,window.statistics_store,window.scripture_store,window.wishlists_store,window.todo_store,window.grades_store,window.quotes_store,window.book_reviews_store,window.movie_reviews_store,window.pokemon_store,window.animals_store):
             opened.close()
 
 
