@@ -242,7 +242,7 @@ class GradesQuotesUITests(unittest.TestCase):
         with patch('life_dashboard.quotes.QMessageBox.question',return_value=QMessageBox.StandardButton.Yes):panel.delete_button.click()
         self.assertEqual(panel.table.rowCount(),0);self.assertIn('No saved quotes',w.quote_card.text.text())
 
-    def test_twenty_statistics_rows_fill_viewport_and_dashboard_cards_fit(self):
+    def test_twenty_statistics_rows_fill_viewport_and_dashboard_cards_are_reachable(self):
         w=self.window
         while len(self.habits.list_habits())<20:self.habits.add_habit('Habit '+str(len(self.habits.list_habits())),'check',1,'')
         for index in range(5):w.todo_store.add('Task '+str(index))
@@ -252,7 +252,9 @@ class GradesQuotesUITests(unittest.TestCase):
         self.assertEqual(table.verticalScrollBar().maximum(),0)
         w.navigate(0);self.app.processEvents()
         self.assertLess(w.quote_card.geometry().top(),w.dashboard_widgets.geometry().top())
-        self.assertLessEqual(w.todo_preview.mapTo(w,w.todo_preview.rect().bottomRight()).y(),w.height())
+        w.dashboard_scroll.ensureWidgetVisible(w.todo_preview)
+        viewport = w.dashboard_scroll.viewport()
+        self.assertTrue(viewport.rect().intersects(w.todo_preview.rect().translated(w.todo_preview.mapTo(viewport, w.todo_preview.rect().topLeft()))))
         for column in range(7):
             cell=w.week_board.grid.itemAtPosition(1,column).widget()
             self.assertLessEqual(cell.mapTo(w.schedule_widget,cell.rect().bottomRight()).y(),w.schedule_widget.height())

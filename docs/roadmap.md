@@ -258,3 +258,7 @@ review steps are in [README](../README.md).
 ## Refinement
 
 - [x] Restart habit tracking with a confirmed history reset and retain today’s entries and existing habits.
+
+## Dashboard, To-Do, and Animals refinements
+
+- [x] Scroll the Dashboard vertically, manage per-task checklists, and close the right edge of the Animals ranking selectors.

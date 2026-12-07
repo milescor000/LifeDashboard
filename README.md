@@ -636,3 +636,7 @@ folder using Import PRP folder and verify the originals remain unchanged.
 ## Restarting habit tracking
 
 On Habits, choose **Reset habit history…** and confirm to clear entries before today, including study periods. Today’s entries, habit definitions, targets, food logs, and scripture sessions are kept. Statistics count from today.
+
+## Dashboard, To-Do, and Animals refinements
+
+Scroll the Dashboard vertically to see widgets below the fold. In To-Do, select a task and choose **Subtasks…** to add, rename, check off, reopen, or delete checklist items. Completing all subtasks leaves the parent active until you complete it. Completing or deleting the parent also removes its checklist. The Animals ranking selectors have a continuous border around the arrow.

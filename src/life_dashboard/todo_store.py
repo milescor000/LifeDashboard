@@ -25,13 +25,15 @@ class TodoStore(SQLiteStore):
     def _migrate(self):
         version=self.connection.execute('PRAGMA user_version').fetchone()[0]
         tables={row[0] for row in self.connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if version not in (0,1,2) or (version==0 and tables):raise StoreError('Unsupported To-Do database; existing data was not reset.')
-        if version in (1,2):
+        if version not in (0,1,2,3) or (version==0 and tables):raise StoreError('Unsupported To-Do database; existing data was not reset.')
+        if version in (1,2,3):
             required={'id','title','position','completed','revision','created_at','updated_at'}
-            if version==2:required.add('calendar_event_id')
+            if version>=2:required.add('calendar_event_id')
             if not required<={row[1] for row in self.connection.execute('PRAGMA table_info(todos)')}:
                 raise StoreError('Incomplete To-Do database; existing data was not reset.')
             if version==1:self._upgrade_links()
+            if version < 3:self._upgrade_subtasks()
+            elif 'todo_subtasks' not in tables:raise StoreError('Missing subtask table.')
             return
         with self.transaction():
             self.connection.execute('''CREATE TABLE todos (
@@ -42,6 +44,42 @@ class TodoStore(SQLiteStore):
                 updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))''')
             self.connection.execute('PRAGMA user_version=1')
         self._upgrade_links(backup=False)
+        self._upgrade_subtasks(backup=False)
+
+    def _upgrade_subtasks(self, backup=True):
+        if backup:backup_database(self.connection, self.path, 'before-v2-to-v3')
+        with self.transaction():
+            self.connection.execute("""CREATE TABLE todo_subtasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id TEXT NOT NULL REFERENCES todos(id) ON DELETE CASCADE,
+                title TEXT NOT NULL CHECK(trim(title)!=''),
+                completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)),
+                revision INTEGER NOT NULL DEFAULT 1)""")
+            self.connection.execute('CREATE INDEX subtasks_by_parent ON todo_subtasks(task_id,id)')
+            self.connection.execute('PRAGMA user_version=3')
+            self.validate()
+
+    def subtasks(self, task_id):
+        return self.connection.execute(
+            'SELECT * FROM todo_subtasks WHERE task_id=? ORDER BY id', (task_id,)).fetchall()
+
+    def add_subtask(self, task_id, title):
+        with self.transaction():
+            if self.get(task_id) is None:raise ConflictError('The parent task was removed.')
+            self.connection.execute('INSERT INTO todo_subtasks(task_id,title) VALUES(?,?)',
+                                    (task_id, self._title(title)))
+
+    def change_subtask(self, row, *, title=None, completed=None, delete=False):
+        with self.transaction():
+            key = (row['id'], row['revision'])
+            if delete:
+                changed = self.connection.execute('DELETE FROM todo_subtasks WHERE id=? AND revision=?', key)
+            else:
+                changed = self.connection.execute(
+                    'UPDATE todo_subtasks SET title=?, completed=?, revision=revision+1 WHERE id=? AND revision=?',
+                    (self._title(title) if title is not None else row['title'],
+                     int(completed) if completed is not None else row['completed'], *key))
+            if changed.rowcount != 1:raise ConflictError('This subtask changed. Reload and try again.')
 
     def _upgrade_links(self,backup=True):
         columns=[row[1] for row in self.connection.execute('PRAGMA table_info(todos)')]
@@ -169,6 +207,11 @@ class TodoStore(SQLiteStore):
         return True
 
     def validate(self):
+        if self.connection.execute('PRAGMA user_version').fetchone()[0] >= 3:
+            for row in self.connection.execute('SELECT * FROM todo_subtasks'):
+                if (not isinstance(row['title'],str) or not row['title'].strip() or row['completed'] not in (0,1)
+                        or row['revision'] < 1 or self.get(row['task_id']) is None):
+                    raise StoreError('Invalid subtask in backup.')
         for row in self.connection.execute('SELECT * FROM todos'):
             if (not isinstance(row['id'],str) or not row['id'] or not isinstance(row['title'],str)
                     or not row['title'].strip() or row['title']!=row['title'].strip()

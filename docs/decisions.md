@@ -232,3 +232,7 @@ contains launch and usage instructions.
 ## Restarting habit history
 
 Use the local date as the new tracking start for existing habits. Keep the original creation timestamp and target schedules. Earlier dates appear blank and do not count as misses. Cancel is the default.
+
+## Dashboard, To-Do, and Animals refinements
+
+Dashboard content scrolls vertically and the week schedule reserves 360 pixels of height. Subtasks belong to their parent in To-Do schema v3 and use cascading deletion. Only the parent is scheduled in Calendar and shown in Dashboard priorities. Animals ranking dropdown arrows sit inside the control border.

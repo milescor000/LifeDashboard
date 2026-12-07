@@ -81,7 +81,7 @@ class TodoMigrationTests(unittest.TestCase):
             with closing(TodoStore(path)) as store:
                 row=tuple(store.connection.execute("SELECT id,title,position,completed,revision,created_at,updated_at FROM todos WHERE id='active'").fetchone())
                 self.assertEqual(row,original);self.assertIsNone(store.get('done'))
-                self.assertIsNone(store.get('active').calendar_event_id);self.assertEqual(store.connection.execute('PRAGMA user_version').fetchone()[0],2)
+                self.assertIsNone(store.get('active').calendar_event_id);self.assertEqual(store.connection.execute('PRAGMA user_version').fetchone()[0],3)
                 store.validate()
             backups=list(Path(folder).glob('todos.before-v1-to-v2-*.sqlite3'))
             self.assertEqual(len(backups),1);self.assertEqual(fingerprint(backups[0]),before)

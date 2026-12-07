@@ -6,7 +6,7 @@ import sys
 
 from PySide6.QtCore import QDateTime, QTimer, Qt, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QMessageBox, QStackedWidget, QVBoxLayout, QWidget, QMenu, QToolButton
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QMessageBox, QScrollArea, QFrame, QLayout, QStackedWidget, QVBoxLayout, QWidget, QMenu, QToolButton
 
 from .calendar_app import CalendarWindow, STYLE as CALENDAR_STYLE, button, label
 from .calendar_store import CalendarData, CalendarStore, StoreError, database_path
@@ -215,6 +215,7 @@ class HabitWindow(QMainWindow):
         self.widget_layout=QVBoxLayout(self.dashboard_widgets)
         self.widget_layout.setContentsMargins(0,0,0,0)
         self.schedule_widget=QWidget()
+        self.schedule_widget.setMinimumHeight(360)
         schedule_layout=QVBoxLayout(self.schedule_widget)
         schedule_layout.setContentsMargins(0,0,0,0)
         controls = QHBoxLayout()
@@ -235,7 +236,12 @@ class HabitWindow(QMainWindow):
         self.widget_map={'study':self.study,'schedule':self.schedule_widget,'todos':self.todo_preview}
         layout.addWidget(self.dashboard_widgets,1)
         self.apply_widget_layout()
-        self.pages.addWidget(page)
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
+        self.dashboard_scroll = QScrollArea()
+        self.dashboard_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.dashboard_scroll.setWidgetResizable(True)
+        self.dashboard_scroll.setWidget(page)
+        self.pages.addWidget(self.dashboard_scroll)
 
     def current_tab_name(self):
         return TAB_IDS[self.pages.currentIndex()]

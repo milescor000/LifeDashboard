@@ -32,6 +32,82 @@ class ScheduleDialog(QDialog):
         super().accept()
 
 
+class SubtasksDialog(QDialog):
+    def __init__(self, panel, task):
+        super().__init__(panel)
+        self.store = panel.store
+        self.host = panel.host
+        self.task = task
+        self.setWindowTitle(f'Subtasks — {task.title}')
+        self.resize(460, 360)
+        layout = QVBoxLayout(self)
+        add_row = QHBoxLayout()
+        self.title = QLineEdit()
+        self.title.setPlaceholderText('New subtask')
+        self.title.returnPressed.connect(self.add)
+        add_row.addWidget(self.title)
+        add_row.addWidget(button('Add', self.add))
+        layout.addLayout(add_row)
+        self.list = QListWidget()
+        self.list.itemChanged.connect(self.toggle)
+        layout.addWidget(self.list)
+        controls = QHBoxLayout()
+        controls.addWidget(button('Rename', self.rename))
+        controls.addWidget(button('Delete…', self.remove))
+        controls.addStretch()
+        controls.addWidget(button('Close', self.accept))
+        layout.addLayout(controls)
+        self.reload()
+
+    def reload(self):
+        self.list.blockSignals(True)
+        try:
+            self.list.clear()
+            self.rows = self.store.subtasks(self.task.id)
+            for row in self.rows:
+                item = QListWidgetItem(row['title'])
+                item.setCheckState(Qt.CheckState.Checked if row['completed'] else Qt.CheckState.Unchecked)
+                self.list.addItem(item)
+        finally:
+            self.list.blockSignals(False)
+
+    def save(self, action):
+        try:
+            action()
+        except self.host.errors as error:
+            self.host.show_error(error)
+            self.reload()
+            return False
+        self.reload()
+        return True
+
+    def add(self):
+        if self.save(lambda: self.store.add_subtask(self.task.id, self.title.text())):
+            self.title.clear()
+            self.title.setFocus()
+
+    def toggle(self, item):
+        row = self.rows[self.list.row(item)]
+        checked = item.checkState() == Qt.CheckState.Checked
+        self.save(lambda: self.store.change_subtask(row, completed=checked))
+
+    def rename(self):
+        index = self.list.currentRow()
+        if index < 0:return
+        row = self.rows[index]
+        title, ok = QInputDialog.getText(self, 'Rename subtask', 'Name', text=row['title'])
+        if ok:self.save(lambda: self.store.change_subtask(row, title=title))
+
+    def remove(self):
+        index = self.list.currentRow()
+        if index < 0:return
+        row = self.rows[index]
+        if QMessageBox.question(self, 'Delete subtask', f'Delete “{row["title"]}”?',
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+            self.save(lambda: self.store.change_subtask(row, delete=True))
+
+
 class TodosPanel(QWidget):
     def __init__(self,host):
         super().__init__();self.host=host;self.tasks=[]
@@ -54,6 +130,8 @@ class TodosPanel(QWidget):
         self.edit_button=button('Edit',self.edit);self.delete_button=button('Delete…',self.delete)
         self.schedule_button=button('Schedule in Calendar…',self.schedule)
         for control in (self.up,self.down,self.edit_button,self.delete_button):controls.addWidget(control)
+        self.subtask_button = button('Subtasks…', self.open_subtasks)
+        controls.addWidget(self.subtask_button)
         controls.addStretch();controls.addWidget(self.schedule_button);layout.addLayout(controls)
         self.list.currentRowChanged.connect(self.update_controls);self.refresh()
 
@@ -121,6 +199,10 @@ class TodosPanel(QWidget):
         if not 0<=target<self.list.count():return
         item=self.list.takeItem(row);self.list.insertItem(target,item);self.list.setCurrentRow(target);self.persist_order()
 
+    def open_subtasks(self):
+        task = self.selected()
+        if task:SubtasksDialog(self, task).exec()
+
     def schedule(self):
         task=self.selected()
         if task and not task.completed:
@@ -131,6 +213,7 @@ class TodosPanel(QWidget):
         task=self.selected();row=self.list.currentRow();reorder=True
         self.up.setEnabled(bool(task) and reorder and row>0);self.down.setEnabled(bool(task) and reorder and row<self.list.count()-1)
         self.edit_button.setEnabled(task is not None);self.delete_button.setEnabled(task is not None)
+        self.subtask_button.setEnabled(task is not None)
         self.schedule_button.setEnabled(task is not None and not task.completed)
 
 

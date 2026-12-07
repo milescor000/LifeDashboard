@@ -234,7 +234,9 @@ class AnimalsPanel(QWidget):
         self.group=QComboBox();self.type=QComboBox()
         for title,control in (('View',self.view),('Group',self.group),('Type',self.type)):
             control.setAccessibleName('Animal '+title.lower())
-            control.setStyleSheet('QComboBox:disabled { color: #7d8d81; border-color: #333c35; }')
+            control.setStyleSheet('QComboBox::drop-down { subcontrol-origin: padding; '
+                                  'subcontrol-position: center right; margin-right: 3px; border: none; } '
+                                  'QComboBox:disabled { color: #7d8d81; border-color: #333c35; }')
             filters.addWidget(label(title));filters.addWidget(control,1)
         layout.addLayout(filters)
         controls=QHBoxLayout();self.add_button=button('Add animal',self.add);self.edit_button=button('Edit',self.edit)

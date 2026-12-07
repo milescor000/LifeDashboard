@@ -53,8 +53,7 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
   borders. Cap fill at 8.00 credited hours while showing actual totals and the
   uncapped goal percentage.
 - Show one Sunday–Saturday week, defaulting to this week. Allow only this week
-  and next week through arrows. Keep all seven columns visible without a
-  Dashboard vertical scrollbar.
+  and next week through arrows. Keep all seven columns visible. Scroll the Dashboard vertically when its widgets need more room.
 - Reuse Calendar colors, event ordering, completion, editing, and moving.
   Measure wrapped event heights and use available day-box space. Expand only
   when more complete entries cannot fit; recalculate on resize.
@@ -605,3 +604,7 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
 ## Habit history reset
 
 Offer a confirmed reset on Habits. Clear past habit entries and focus/break logs together. Preserve today’s records, habit IDs, groups, order, target schedules, and linked tabs’ source data. Exclude earlier dates from tracking and statistics.
+
+## Dashboard, To-Do, and Animals refinements
+
+Each To-Do task has a saved checklist with add, rename, complete, reopen, and delete actions. Completing or deleting a parent removes its subtasks, including when completed through Calendar. Draw the Animals ranking selectors with a continuous right border.

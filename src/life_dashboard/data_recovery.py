@@ -65,7 +65,7 @@ def validate_owner(name,path):
               'statistics.sqlite3':{'statistics_state','habit_statistics'},
               'scripture_study.sqlite3':{'scripture_verses','scripture_progress','scripture_entries'},
               'wishlists.sqlite3':{'wishlist_profiles','wishlist_state'}|({'wishlist_categories','wishlist_items','wishlist_budgets'} if version>=2 else set()),
-              'todos.sqlite3':{'todos'},
+              'todos.sqlite3':{'todos'} | ({'todo_subtasks'} if version >= 3 else set()),
               'grades.sqlite3':{'grade_semesters','grade_classes','grade_weeks'},
               'quotes.sqlite3':{'quotes','quote_day'},
               'book_reviews.sqlite3':{'reviews'},'movie_reviews.sqlite3':{'reviews'},
@@ -143,7 +143,7 @@ def validate_owner(name,path):
             for row in store.connection.execute('SELECT value FROM preferences'):json.loads(row[0])
         finally:store.close()
     elif name=='todos.sqlite3':
-        if version not in (1,2):raise StoreError('Unsupported To-Do backup version.')
+        if version not in (1,2,3):raise StoreError('Unsupported To-Do backup version.')
         store=TodoStore(path)
         try:store.validate()
         finally:store.close()
