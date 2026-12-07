@@ -63,8 +63,8 @@ Calendar data file.
 - The local date and live 12-hour AM/PM clock stay at the top. A **Quote of the
   day** card follows, above the other widgets. It chooses randomly from saved
   quotes and keeps that choice for the local day, including after restarting.
-  **Open Quotes** opens the full collection; long quotes have a shortened preview
-  and full-text tooltip. With no quotes, the card explains how to add one.
+  The card wraps the full quote and attribution, grows to eight lines, and scrolls
+  for longer passages. **Open Quotes** opens the collection. With no quotes, the card explains how to add one.
 - **Study Time** combines focused time, logged breaks, credited time, earned
   break credit, and break balance. Log a 50.00-minute focus period or a
   10.00-minute break; Undo removes one logged period.
@@ -632,3 +632,7 @@ move/merge is refused without losing records. Cancel a deletion before testing
 confirmed deletion on disposable data. Restart and check saved rankings, then
 try full backup/restore. If you have old PRP CSVs, select their parent `animals`
 folder using Import PRP folder and verify the originals remain unchanged.
+
+## Restarting habit tracking
+
+On Habits, choose **Reset habit history…** and confirm to clear entries before today, including study periods. Today’s entries, habit definitions, targets, food logs, and scripture sessions are kept. Statistics count from today.

@@ -45,7 +45,7 @@ in [README](../README.md); implementation choices are in [decisions](decisions.m
 - Show the live local date and 12-hour AM/PM clock at the top, updating each second.
 - Pin a Quote of the day card above the configurable widgets. Use a saved random
   quote stable for each local day/restart, Open Quotes navigation, a useful empty
-  state, and a bounded preview with full text available for long quotes.
+  state, and a card that grows to fit wrapped quotes and scrolls for longer text.
 - Provide a combined Study Time widget with focused time, logged breaks,
   credited goal time, earned break credit, and break balance clearly separated.
   Keep other habit goals on Habits.
@@ -601,3 +601,7 @@ Canonical code: [Calendar storage](../src/life_dashboard/calendar_store.py),
   data or ambiguous/missing candidates instead of overwriting newer edits.
 - Keep older/other instances closed during updates and restore. A blocked
   replacement reports an error; closing those instances allows recovery on reopen.
+
+## Habit history reset
+
+Offer a confirmed reset on Habits. Clear past habit entries and focus/break logs together. Preserve today’s records, habit IDs, groups, order, target schedules, and linked tabs’ source data. Exclude earlier dates from tracking and statistics.

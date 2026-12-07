@@ -173,7 +173,7 @@ review steps are in [README](../README.md).
   records retained.
 - [x] Quote create/edit/delete/full-text reading, optional attribution, and stable
   random daily Dashboard selection that survives restart and midnight rollover.
-- [x] Quote card fixed above existing widgets with empty state and bounded preview.
+- [x] Quote card fixed above existing widgets with empty state, full wrapped text, and scrolling for long passages.
 - [x] Statistics rows fill the full available height when all 20 slots are used.
 - [x] Older three- through eight-file archives initialize missing owners safely;
   complete recovery includes Grades, Quotes, and saved daily selection.
@@ -254,3 +254,7 @@ review steps are in [README](../README.md).
   or the interface. Preserve existing records throughout.
 - Keep these documents aligned with implemented behavior on this branch; revise
   scope only when a new change is agreed and implemented.
+
+## Refinement
+
+- [x] Restart habit tracking with a confirmed history reset and retain today’s entries and existing habits.

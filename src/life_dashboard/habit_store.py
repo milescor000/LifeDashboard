@@ -155,6 +155,8 @@ class HabitStore(SQLiteStore):
         self.validate_editable_day(day)
         # Increment in SQLite so two app instances cannot overwrite each other's logs.
         with self.transaction():
+            if day < self._habit('study').created_on:
+                raise ValueError('Study tracking has not started for this date.')
             self.connection.execute(
                 """INSERT INTO habit_daily_logs(log_date,focused_minutes) VALUES(?,50)
                    ON CONFLICT(log_date) DO UPDATE SET
@@ -165,6 +167,8 @@ class HabitStore(SQLiteStore):
     def log_break(self, day):
         self.validate_editable_day(day)
         with self.transaction():
+            if day < self._habit('study').created_on:
+                raise ValueError('Study tracking has not started for this date.')
             self.connection.execute(
                 """INSERT INTO habit_daily_logs(log_date,break_minutes) VALUES(?,10)
                    ON CONFLICT(log_date) DO UPDATE SET
@@ -310,6 +314,17 @@ class HabitStore(SQLiteStore):
             if (kind,goal,goal_mode,goal_max,unit.strip())!=(old_target['kind'],old_target['goal'],old_target['goal_mode'],old_target['goal_max'],old_target['unit']):
                 self.connection.execute('DELETE FROM habit_targets WHERE habit_id=? AND effective_date>=?',(habit.id,effective_date.isoformat()))
                 self.connection.execute('INSERT INTO habit_targets(habit_id,effective_date,kind,goal,goal_mode,goal_max,unit) VALUES(?,?,?,?,?,?,?)',(habit.id,effective_date.isoformat(),kind,goal,goal_mode,goal_max,unit.strip()))
+
+    def reset_history(self):
+        """Restart tracking today, retaining today's entries and target schedules."""
+        today = date.today().isoformat()
+        with self.transaction():
+            self.connection.execute('DELETE FROM habit_logs WHERE log_date < ?', (today,))
+            self.connection.execute('DELETE FROM habit_daily_logs WHERE log_date < ?', (today,))
+            # The grid, linked writers, and Statistics all use this tracking boundary.
+            self.connection.execute(
+                'UPDATE habit_definitions SET created_on=?, revision=revision+1 WHERE created_on < ?',
+                (today, today))
 
     def delete_habit(self, habit):
         if habit.id == 'study':

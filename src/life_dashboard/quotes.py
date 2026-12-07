@@ -1,6 +1,6 @@
 """Saved quote management and the fixed-at-top daily Dashboard card."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog,QDialogButtonBox,QFormLayout,QGroupBox,QHBoxLayout,QHeaderView,QLineEdit,QMessageBox,QPlainTextEdit,QSizePolicy,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget
+from PySide6.QtWidgets import QDialog,QDialogButtonBox,QFormLayout,QGroupBox,QHBoxLayout,QHeaderView,QLineEdit,QMessageBox,QPlainTextEdit,QScrollArea,QFrame,QSizePolicy,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget
 
 from .calendar_app import button,label
 
@@ -75,10 +75,29 @@ class QuoteCard(QGroupBox):
         super().__init__('Quote of the day');self.host=host;layout=QHBoxLayout(self);layout.setContentsMargins(12,10,12,10)
         self.text=label('');self.text.setTextFormat(Qt.TextFormat.PlainText);self.text.setWordWrap(True)
         self.text.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
-        self.text.setMaximumHeight(self.text.fontMetrics().lineSpacing()*3);layout.addWidget(self.text,1)
+        self.scroll = QScrollArea()
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setWidget(self.text)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        layout.addWidget(self.scroll, 1)
         layout.addWidget(button('Open Quotes',lambda:host.navigate_by_name('Quotes')))
     def refresh(self):
         quote=self.host.quotes_store.quote_of_day()
         full=quote.text+(' — '+quote.author if quote.author else '') if quote else 'No saved quotes yet. Add one in Quotes to start your daily selection.'
-        preview=' '.join(full.split())
-        self.text.setText(preview if len(preview)<=240 else preview[:237]+'…');self.text.setToolTip(full)
+        self.text.setText(full)
+        self.fit_text()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit_text()
+
+    def fit_text(self):
+        width = max(1, self.scroll.width())
+        height = self.text.heightForWidth(width)
+        limit = self.text.fontMetrics().lineSpacing() * 8
+        if height > limit:
+            width -= self.scroll.verticalScrollBar().sizeHint().width()
+            height = self.text.heightForWidth(max(1, width))
+        self.text.setMinimumHeight(max(0, height))
+        self.scroll.setFixedHeight(min(limit, max(self.text.fontMetrics().height(), height)))

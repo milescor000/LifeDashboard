@@ -279,6 +279,7 @@ class MonthlyHabitsPanel(QWidget):
         self.delete_button = button('Delete selected habit…', self.delete_selected)
         for widget in (self.add_button, self.edit_button, self.delete_button):
             toolbar.addWidget(widget)
+        toolbar.addWidget(button('Reset habit history…', self.reset_history))
         layout.addLayout(toolbar)
         self.limit_message = label('', True)
         layout.addWidget(self.limit_message)
@@ -343,6 +344,16 @@ class MonthlyHabitsPanel(QWidget):
     def edit_selected(self):
         if self.selected():
             HabitEditor(self, self.selected()).exec()
+
+    def reset_history(self):
+        answer = QMessageBox.question(
+            self, 'Reset habit history',
+            'Clear all habit records before today, including past focus and break periods? '
+            'Tracking will restart today. Your habits, targets, and entries for today will be kept.',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer == QMessageBox.StandardButton.Yes:
+            self.host.perform_habit(self.host.store.reset_history, 'Habit history reset.')
 
     def delete_selected(self):
         habit = self.selected()

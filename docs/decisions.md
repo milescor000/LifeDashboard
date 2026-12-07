@@ -188,7 +188,7 @@ contains launch and usage instructions.
 | Management | Create/edit/read full text; confirmed deletion; stale changes rejected and failed form drafts retained |
 | Daily quote | Random saved quote selected once per local day, persisted across restarts; can repeat on different days |
 | Collection changes | Adding preserves today's choice; editing updates its text; deleting selected quote chooses a replacement or empty state |
-| Dashboard | Quote of the day always at top, above configurable widgets; bounded preview, full-text tooltip, Open Quotes |
+| Dashboard | Quote of the day always at top, above configurable widgets; full text with line breaks, room for eight lines, scroll for longer quotes, Open Quotes |
 | Recovery | Full backup format 10 contains fourteen files; older formats 1–9 initialize absent owners in staging, preserving source/safety copies |
 
 ## Book Reviews and Movie Reviews
@@ -228,3 +228,7 @@ contains launch and usage instructions.
 | Compatibility | Explicit all-or-nothing UTF-8 PRP folder import; preserve source files and empty categories; ignore generated summaries and cached totals; export the displayed ranking with full profiles and source labels |
 | Ownership | Separate schema-1 `animals.sqlite3` in the stable per-user directory; existing owner schemas and source files unchanged; preserve saved sidebar order/groups/visibility |
 | Recovery | Fourteen-database archive format 10, with formats 1–9 supported through isolated staging; validate profile data and recomputed scores before replacement; full pre-restore safety backup |
+
+## Restarting habit history
+
+Use the local date as the new tracking start for existing habits. Keep the original creation timestamp and target schedules. Earlier dates appear blank and do not count as misses. Cancel is the default.
