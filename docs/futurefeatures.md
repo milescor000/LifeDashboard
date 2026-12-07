@@ -3,6 +3,7 @@ Requested bug fixes and future features identified during testing, organized by
 tab. Use the items below as requirements when implementing each feature.
 ## General
 ## Dashboard
+- Give the Dashboard a scroll bar so that way the widgets don't have to be all squashed together.
 ## Calendar
 ## Habits
 ## Macro Tracker
@@ -10,6 +11,7 @@ tab. Use the items below as requirements when implementing each feature.
 ## Scripture Study
 ## Wishlists
 ## To-Do
+- Add a subtask feature for each to-do list item.
 ## Grades
 ## Quotes
 ## Book Reviews
